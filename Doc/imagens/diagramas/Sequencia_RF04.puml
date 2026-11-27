@@ -57,6 +57,7 @@ end
 
 group Aprovar uma solicitação
   U -> Tela : tocar em "Aprovar" no pedido
+  note right of Tela : até a resposta, o botão tocado mostra o indicador de carregamento (pressedAction)\ne os outros botões ficam esmaecidos e desabilitados (busy)
   Tela -> Filtro : POST /api/access-requests/{requestId}/approve
   Filtro -> MCtrl : approveAccess(requestId, authentication)
   activate MCtrl

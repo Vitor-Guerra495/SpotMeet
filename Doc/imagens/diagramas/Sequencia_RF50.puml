@@ -1,0 +1,120 @@
+@startuml Sequencia_RF50
+!pragma layout smetana
+title
+SpotMeet - Sequência do RF50 (Excluir Conta)
+end title
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 280
+autonumber "<b>0"
+
+actor "Usuário" as U
+box "Aplicativo (SpotMeetApp)" #F4F6FF
+participant ":SettingsScreen" as Tela
+participant ":BiometricContext" as Bio
+participant ":AuthContext" as Auth
+participant ":alerts" as Avisos
+end box
+box "API (backend)" #F6FFF4
+participant ":JwtAuthFilter" as Filtro
+participant ":UserController" as Ctrl
+participant ":AccountDeletionService" as Svc
+participant ":UserRepository" as UserRepo
+participant ":OrganizationRepository" as OrgRepo
+participant ":AccessRequestRepository" as ReqRepo
+participant ":OrganizationInvitationRepository" as InvRepo
+participant ":CommitteeMemberRepository" as CmRepo
+participant ":MeetingParticipantRepository" as PartRepo
+participant ":UserProfilePhotoRepository" as PhotoRepo
+participant ":PasswordEncoder" as Enc
+participant ":AuditLogRepository" as AuditRepo
+participant ":GlobalExceptionHandler" as Handler
+end box
+note over AuditRepo : details representa simbolicamente o texto\n"Conta excluída pela própria pessoa | Usuário ID: {id}", sem o e-mail.
+
+U -> Tela : na aba "Ajustes", tocar em "Segurança", digitar EXCLUIR em\n"Digite EXCLUIR para confirmar" e tocar em "Excluir minha conta"
+note right of Tela : o botão fica esmaecido e desabilitado enquanto o texto,\nsem os espaços das pontas, não é EXCLUIR
+Tela -> Tela : handleDeleteAccount()
+Tela -> Bio : confirmIdentity()
+note right of Bio : só pede a biometria se o bloqueio estiver habilitado (RF36)
+Bio --> Tela : Promise<boolean>
+alt biometria não confirmada
+  Tela --> U : exibe "Confirme com a biometria para excluir a conta."; nada é enviado
+else confirmada, ou bloqueio desligado
+  Tela -> Filtro : DELETE /api/users/me (DeleteAccountDTO {confirmation: "EXCLUIR"})
+  note right of Tela : o envio usa fetchWithin (utils/apiRequest), que desiste depois de 30 s;\nsem resposta, exibe "Sem resposta do servidor. Confira se a ação foi feita antes de tentar de novo."
+  note right of Filtro : valida assinatura, validade e tokens_valid_after do JWT;\nsem JWT válido, responde 401 sem corpo
+  Filtro -> Ctrl : deleteMyAccount(dto, authentication)
+  Ctrl -> Svc : deleteAccount(email, confirmation)
+  activate Svc
+  note over Svc : transação
+  alt palavra diferente de EXCLUIR, ou corpo ausente
+    Svc --> Ctrl : IllegalArgumentException\n("Digite EXCLUIR para confirmar a exclusão da conta.")
+    Ctrl --> Handler : exceção propagada
+    Handler --> Tela : 409 {status, error, message}
+    Tela --> U : exibe a mensagem abaixo do campo
+  else palavra confere
+    Svc -> UserRepo : findByEmailForUpdate(email)
+    UserRepo --> Svc : Optional<User>
+    note right of UserRepo : bloqueia a linha da conta até o fim da transação
+    alt perfil ADMIN ou SYSADMIN
+      Svc --> Ctrl : IllegalStateException
+      Ctrl --> Handler : exceção propagada
+      Handler --> Tela : 409 {status, error, message}
+      Tela --> U : exibe "A conta do administrador do sistema não pode ser excluída."
+    else perfil USER
+      Svc -> OrgRepo : existsByOwnerId(ownerId)
+      OrgRepo --> Svc : boolean
+      alt dono de alguma organização
+        Svc --> Ctrl : IllegalStateException
+        Ctrl --> Handler : exceção propagada
+        Handler --> Tela : 409 {status, error, message}
+        Tela --> U : exibe "Você é dono de uma organização. Passe a posse para outra pessoa\nou exclua a organização antes de excluir a conta."
+      else sem organização própria
+        note right of Svc : apaga o que ainda esperava a resposta da pessoa
+        Svc -> ReqRepo : findByUserId(userId)
+        ReqRepo --> Svc : List<AccessRequest>
+        Svc -> ReqRepo : deleteAll(pending)
+        note right of ReqRepo : só os pedidos PENDING; os aprovados e os recusados ficam
+        Svc -> InvRepo : findByUserIdAndStatus(userId, status)
+        InvRepo --> Svc : List<OrganizationInvitation>
+        Svc -> InvRepo : deleteAll(invitations)
+        note right of InvRepo : status é PENDING
+        Svc -> CmRepo : findByUserId(userId)
+        CmRepo --> Svc : List<CommitteeMember>
+        Svc -> CmRepo : deleteAll(pending)
+        note right of CmRepo : só PENDING_USER_ACCEPTANCE e PENDING_LEADER_APPROVAL;\nos vínculos ativos ficam, com o nome "Usuário excluído"
+        Svc -> PartRepo : findByUserIdAndMeetingStartsAtAfter(userId, time)
+        PartRepo --> Svc : List<MeetingParticipant>
+        Svc -> PartRepo : deleteAll(future)
+        note right of PartRepo : time é o instante da exclusão: saem só os convites\ndas reuniões que ainda não começaram
+        Svc -> PhotoRepo : findByUserId(userId)
+        PhotoRepo --> Svc : Optional<UserProfilePhoto>
+        opt a conta tem foto
+          Svc -> PhotoRepo : delete(photo)
+        end
+        Svc -> Enc : encode(rawPassword)
+        Enc --> Svc : String
+        note right of Svc : rawPassword é um valor aleatório que ninguém conhece;\nname = "Usuário excluído", email = excluido-{id}@spotmeet.invalid,\nphone, bio, códigos e pending_new_email nulos, emailVerified = false,\ndeletedAt e tokensValidAfter = instante da exclusão
+        Svc -> UserRepo : save(user)
+        UserRepo --> Svc : User
+        Svc -> AuditRepo : save(new AuditLog(user, "ACCOUNT_DELETED", details))
+        AuditRepo --> Svc : AuditLog
+        Svc --> Ctrl : void
+        note over Svc : commit da transação
+        Ctrl --> Tela : 200 {success: true, message: "Conta excluída."}
+        Tela -> Tela : endSession()
+        Tela -> Auth : signOut()
+        note right of Auth : apaga o token guardado; o BiometricContext, avisado do fim da sessão,\nremove a sessão guardada pela biometria
+        Auth --> Tela : Promise<void>
+        Tela -> Avisos : showAlert("Conta excluída", message)
+        note right of Avisos : message é "Sua conta foi excluída e a sessão foi encerrada em todos os aparelhos."
+        Tela --> U : volta à tela de login (Auth, modo login) e exibe o aviso
+      end
+    end
+  end
+  deactivate Svc
+end
+note over U : em outro aparelho com a mesma conta, a próxima requisição recebe 401\n(tokens_valid_after) e o aplicativo encerra a sessão com o aviso "Sessão encerrada"
+@enduml

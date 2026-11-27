@@ -9,7 +9,7 @@ skinparam responseMessageBelowArrow true
 skinparam maxMessageSize 280
 autonumber "<b>0"
 
-actor "Usuário\n(com entrada registrada)" as U
+actor "Usuário\n(presente na reunião)" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":MeetingsScreen" as Tela
 participant ":MeetingPolls" as Votacoes
@@ -33,27 +33,33 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
-U -> Votacoes : tocar em "Votar Agora" no cartão "Votações" (ou na votação)
-note right of Votacoes : o cartão exibe "Você ainda não votou." quando canVote é verdadeiro;\npara o presidente, "Votar Agora" não aparece no cartão e ele vota na página
+U -> Votacoes : tocar em "Votar Agora" na aba "Votações" (ou na votação)
+note right of Votacoes : a aba exibe "Você ainda não votou." quando canVote é verdadeiro e não há voto;\npara o presidente, "Votar Agora" não aparece e ele vota na página
 Votacoes -> Tela : onPage(page)
 note right of Tela : page é poll-{id}; a folha do detalhe passa à página "Votação"
-Votacoes --> U : selo "Aberta", pergunta, descrição e "SEU VOTO" com "Sim", "Não" e "Abstenção"
+alt ainda não votou
+  Votacoes --> U : selo "Aberta" (e "Secreta"), pergunta, descrição e "SEU VOTO" com "Sim", "Não" e "Abstenção"
+else já votou e a votação permite a troca
+  Votacoes --> U : cartão "Seu voto: Sim" e "TROCAR O VOTO", com as mesmas opções
+end
 U -> Votacoes : escolher "Sim", "Não" ou "Abstenção"
-opt "Abstenção"
-  Votacoes --> U : campo "Justificativa (opcional)", até 280 caracteres
+Votacoes -> Votacoes : pick(value)
+opt "Abstenção" numa votação que não é secreta
+  Votacoes --> U : campo "Justificativa (opcional)", até 280 caracteres;\nna troca de uma abstenção com justificativa, o campo já vem com ela
   U -> Votacoes : escrever a justificativa
 end
-U -> Votacoes : tocar em "Confirmar Voto"
+U -> Votacoes : tocar em "Confirmar Voto" (ou "Trocar Voto")
+note right of Votacoes : "Trocar Voto" fica desabilitado enquanto a escolha e a justificativa\nforem iguais às do voto atual
 Votacoes -> Votacoes : vote()
-Votacoes -> Avisos : confirmAction("Confirmar voto", message, onConfirm)
-note right of Avisos : message é "Confirmar voto: Sim? Não será possível trocar." e, na abstenção\ncom justificativa, "Sua justificativa:" e o texto; o ConfirmationHost exibe o pedido
-Avisos --> U : confirmação "Confirmar voto", com "Cancelar" e "Confirmar"
+Votacoes -> Avisos : confirmAction(title, message, onConfirm)
+note right of Avisos : title é "Confirmar voto" ou "Trocar voto"; message é "Confirmar voto: Sim? Não será possível trocar."\n(com a troca permitida, "Você pode trocar enquanto a votação estiver aberta.") ou "Trocar o seu voto para Não?",\ne, na abstenção com justificativa, "Sua justificativa:" e o texto; o ConfirmationHost exibe o pedido
+Avisos --> U : confirmação, com "Cancelar" e "Confirmar"
 alt tocar em "Cancelar"
   Avisos --> U : fecha a confirmação; nada é enviado
 else tocar em "Confirmar"
   U -> Avisos : tocar em "Confirmar"
   Votacoes -> Votacoes : send(path, body, title, message)
-  note right of Votacoes : chamado por onConfirm; body contém choice e justification,\nesta só na abstenção (vazia vira null)
+  note right of Votacoes : chamado por onConfirm; body contém choice e justification,\nesta só na abstenção de uma votação que não é secreta (vazia vira null)
   Votacoes -> Api : apiRequest(token, path, "POST", body)
   Api -> Filtro : POST /api/meetings/{meetingId}/polls/{pollId}/vote (PollVoteDTO)
   alt escolha ausente ou desconhecida, ou justificativa acima de 280 caracteres
@@ -77,7 +83,7 @@ else tocar em "Confirmar"
     Acc --> Svc : void
     Svc -> PollRepo : findForUpdate(meetingId, pollId)
     PollRepo --> Svc : MeetingPoll (linha bloqueada)
-    note right of PollRepo : o bloqueio serializa os votos e o encerramento da mesma votação;\nsem a votação nessa reunião, "Votação não encontrada."
+    note right of PollRepo : o bloqueio serializa os votos, as trocas e o encerramento da mesma votação;\nsem a votação nessa reunião, "Votação não encontrada."
     Svc -> Votacao : isClosedAt(now)
     Votacao -> Meeting : statusAt(now)
     Meeting --> Votacao : MeetingStatus
@@ -88,19 +94,38 @@ else tocar em "Confirmar"
     note right of Svc : fora de IN_PROGRESS, "Só é possível votar com a reunião em andamento."
     Svc -> PartRepo : findByMeetingIdAndUserId(meetingId, user.getId())
     PartRepo --> Svc : Optional<MeetingParticipant>
-    note right of PartRepo : vota quem tem enteredAt preenchido, mesmo depois de registrar a saída
-    Svc -> VoteRepo : existsByPollIdAndUserId(pollId, user.getId())
-    VoteRepo --> Svc : boolean
-    alt votação aberta, entrada registrada e sem voto anterior
-      opt choice igual a ABSTAIN
-        Svc -> Acc : clean(dto.getJustification())
-        Acc --> Svc : String
-      end
-      note right of Svc : vote é o novo PollVote com a votação, o usuário, a escolha,\na justificativa (nula fora da abstenção) e votedAt atual
+    note right of PartRepo : sem enteredAt, "Só quem registrou entrada na reunião pode votar.";\ncom leftAt, "Você registrou saída da reunião e não pode mais votar."
+    opt choice igual a ABSTAIN e votação que não é secreta
+      Svc -> Votacao : isSecret()
+      Votacao --> Svc : boolean
+      Svc -> Acc : clean(dto.getJustification())
+      Acc --> Svc : String justification
+    end
+    note right of Svc : fora da abstenção, ou na votação secreta, justification é nula
+    Svc -> VoteRepo : findByPollIdAndUserId(pollId, user.getId())
+    VoteRepo --> Svc : Optional<PollVote>
+    alt votação aberta, pessoa presente e sem voto anterior
+      note right of Svc : vote é o novo PollVote com a votação, o usuário, a escolha,\na justificativa e votedAt atual
       Svc -> VoteRepo : save(vote)
       VoteRepo --> Svc : PollVote
       Svc -> Acc : audit(user, "MEETING_POLL_VOTED", meeting, " | Votação ID: " + pollId)
       Acc -> AuditRepo : save(new AuditLog(user, action, details))
+    else voto anterior, troca permitida e escolha ou justificativa diferente
+      Svc -> Votacao : isAllowVoteChange()
+      Votacao --> Svc : boolean
+      note right of Svc : current é o voto anterior; recebe a nova escolha, a nova justificativa\ne votedAt atual, na mesma linha (uq_poll_vote continua valendo)
+      Svc -> VoteRepo : save(current)
+      VoteRepo --> Svc : PollVote
+      Svc -> Acc : audit(user, "MEETING_POLL_VOTE_CHANGED", meeting, " | Votação ID: " + pollId)
+      Acc -> AuditRepo : save(new AuditLog(user, action, details))
+    else não é integrante ativo, votação inexistente ou encerrada, sem entrada, com saída, troca não permitida ou mesmo voto
+      Svc --> Ctrl : SecurityException, IllegalArgumentException ou IllegalStateException
+      Ctrl --> Handler : exceção propagada
+      Handler --> Api : 403 ou 409 {message}
+      Api --> Votacoes : ApiResult (ok falso, error)
+      Votacoes --> U : exibe a mensagem, como "Você já votou nesta votação. O voto não pode ser trocado."\nou "Esse já é o seu voto."
+    end
+    opt voto gravado ou trocado
       Svc -> Svc : view(meeting, user, now)
       note right of Svc : monta a lista como no RF43: votações, participantes, votos,\nisPresident e PollResponseDTO.from para cada votação
       Svc --> Ctrl : List<PollResponseDTO>
@@ -108,18 +133,12 @@ else tocar em "Confirmar"
       Api --> Votacoes : ApiResult (ok verdadeiro, data)
       Votacoes -> Util : readPolls(result.data)
       Util --> Votacoes : Poll[]
-      Votacoes -> Avisos : showAlert("Voto registrado", message)
-      note right of Avisos : message é "Você votou Sim.", "Você votou Não." ou "Você se absteve."
+      Votacoes -> Avisos : showAlert(title, message)
+      note right of Avisos : "Voto registrado" com "Você votou Sim.", "Você votou Não." ou "Você se absteve.";\nna troca, "Voto trocado" com "Agora o seu voto é Não." ou "Agora você se abstém."
       note right of Votacoes : notifySync("MEETINGS_MUTATED") avisa as outras telas
       Votacoes -> Tela : onChanged()
       note right of Tela : onChanged é o método refreshDetail
-      Votacoes --> U : cartão "Seu voto: Sim", "Registrado às 14:07, com o seu nome."\ne "Aguardando o encerramento."
-    else não é integrante ativo, votação inexistente ou encerrada, sem entrada ou já votou
-      Svc --> Ctrl : SecurityException, IllegalArgumentException ou IllegalStateException
-      Ctrl --> Handler : exceção propagada
-      Handler --> Api : 403 ou 409 {message}
-      Api --> Votacoes : ApiResult (ok falso, error)
-      Votacoes --> U : exibe a mensagem, como "Você já votou nesta votação. O voto não pode ser trocado."
+      Votacoes --> U : cartão "Seu voto: Sim", "Registrado às 14:07, com o seu nome." (na secreta,\n"Só você vê o seu voto.") e, para quem não é o presidente, "Aguardando o encerramento."
     end
     deactivate Svc
   end

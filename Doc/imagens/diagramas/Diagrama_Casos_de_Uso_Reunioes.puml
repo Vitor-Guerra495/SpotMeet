@@ -1,0 +1,72 @@
+@startuml Diagrama_Casos_de_Uso_Reunioes
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Reuniões e Lista de Presença (Incremento 2)
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC65 [Usuário]\nConsultar os integrantes\nativos de uma comissão" as UC65 #EAF2FA
+  usecase "UC66 [Usuário]\nDesignar o presidente da\ncomissão" as UC66 #EAF2FA
+  usecase "UC67 [Usuário]\nAgendar reunião" as UC67 #EAF2FA
+  usecase "UC68 [Usuário]\nAgendar reunião que se repete" as UC68 #EAF2FA
+  usecase "UC69 [Usuário]\nAnexar documento à pauta" as UC69 #EAF2FA
+  usecase "UC70 [Usuário]\nEditar reunião" as UC70 #EAF2FA
+  usecase "UC71 [Usuário]\nCancelar reunião" as UC71 #EAF2FA
+  usecase "UC72 [Usuário]\nConsultar minhas reuniões" as UC72 #EAF2FA
+  usecase "UC73 [Usuário]\nConsultar o detalhe de uma\nreunião" as UC73 #EAF2FA
+  usecase "UC74 [Usuário]\nConsultar os convites sem\nresposta" as UC74 #EAF2FA
+  usecase "UC75 [Usuário]\nBaixar o anexo da pauta" as UC75 #EAF2FA
+  usecase "UC76 [Usuário]\nAbrir a reunião pelo e-mail" as UC76 #EAF2FA
+  usecase "UC77 [Usuário]\nEscolher os convidados da\nreunião" as UC77 #EAF2FA
+  usecase "UC78 [Usuário]\nAceitar convite de reunião" as UC78 #EAF2FA
+  usecase "UC79 [Usuário]\nRecusar convite de reunião" as UC79 #EAF2FA
+  usecase "UC80 [Usuário]\nRegistrar a própria entrada" as UC80 #EAF2FA
+  usecase "UC81 [Usuário]\nRegistrar a entrada de outro\nconvidado" as UC81 #EAF2FA
+  usecase "UC82 [Usuário]\nRegistrar a entrada de todos\nque aceitaram" as UC82 #EAF2FA
+  usecase "UC83 [Usuário]\nRegistrar a própria saída" as UC83 #EAF2FA
+  usecase "UC84 [Usuário]\nRegistrar a saída de outro\nconvidado" as UC84 #EAF2FA
+  usecase "UC85 [Usuário]\nRegistrar a saída de todos que\nestão dentro" as UC85 #EAF2FA
+  usecase "UC86 [Usuário]\nCorrigir os registros de\npresença de um convidado" as UC86 #EAF2FA
+  usecase "UC87 [Usuário]\nGerar a lista de presença" as UC87 #EAF2FA
+  usecase "UC88 [Usuário]\nConsultar a lista de presença" as UC88 #EAF2FA
+  usecase "UC89 [Usuário]\nEncerrar reunião" as UC89 #EAF2FA
+}
+
+Usuario -[#3B6EA5]- UC65
+Usuario -[#3B6EA5]- UC66
+Usuario -[#3B6EA5]- UC67
+Usuario -[#3B6EA5]- UC68
+Usuario -[#3B6EA5]- UC69
+Usuario -[#3B6EA5]- UC70
+Usuario -[#3B6EA5]- UC71
+Usuario -[#3B6EA5]- UC72
+Usuario -[#3B6EA5]- UC73
+Usuario -[#3B6EA5]- UC74
+Usuario -[#3B6EA5]- UC75
+Usuario -[#3B6EA5]- UC76
+Usuario -[#3B6EA5]- UC77
+Usuario -[#3B6EA5]- UC78
+Usuario -[#3B6EA5]- UC79
+Usuario -[#3B6EA5]- UC80
+Usuario -[#3B6EA5]- UC81
+Usuario -[#3B6EA5]- UC82
+Usuario -[#3B6EA5]- UC83
+Usuario -[#3B6EA5]- UC84
+Usuario -[#3B6EA5]- UC85
+Usuario -[#3B6EA5]- UC86
+Usuario -[#3B6EA5]- UC87
+Usuario -[#3B6EA5]- UC88
+Usuario -[#3B6EA5]- UC89
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+<color:#3B6EA5>Linha azul: Usuário.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

@@ -86,7 +86,13 @@ group Consultar os detalhes de Banco de dados, Recursos ou API
   DS --> Mon : Connection
   Mon -> Conn : createStatement()
   Conn --> Mon : Statement
-  note right of Mon : duas consultas fixas de leitura (latência e resumo do banco),\ncada uma com limite de 3 s
+  note right of Mon
+    duas consultas fixas de leitura, cada uma com limite de 3 s:
+    SELECT 1 (latência) e o resumo do banco, montado a partir da lista
+    fixa TABLES: tamanho do banco e um count(*) de cada uma das 19 tabelas
+    (users ... audit_logs), sem nome vindo da requisição.
+    Falha na conexão ou no SELECT 1: FAILURE; no resumo: WARNING.
+  end note
   Mon -> Reg : find("http.server.requests")
   Reg --> Mon : Search
   Mon -> Search : timers()
@@ -97,7 +103,7 @@ group Consultar os detalhes de Banco de dados, Recursos ou API
   deactivate Mon
   Svc --> Ctrl : SystemDetailsDTO
   Ctrl --> Tela : 200 SystemDetailsDTO
-  Tela --> A : exibe a janela "Detalhes: Banco de dados"
+  Tela --> A : exibe a janela "Detalhes: Banco de dados", com o cartão "Linhas por tabela" (as 19 tabelas), "Detalhes: Recursos" ou "Detalhes: API"
   deactivate Svc
   deactivate Ctrl
   opt cartão "Rede"

@@ -30,10 +30,10 @@ note over AuditRepo : user e action são os parâmetros recebidos por MeetingAcc
 
 group Saída individual (a própria, ou a de outra pessoa pelo presidente)
   alt registrar a própria saída
-    U -> Painel : tocar em "Registrar saída" no cartão "Presença" ou "Acontecendo agora"
+    U -> Painel : tocar em "Registrar saída" no cartão "Presença" da aba "Presença" ou no cartão de "Acontecendo agora"
     Painel -> Tela : onExit(userId)
   else presidente registra outra pessoa
-    U -> Tela : tocar em "Registrar saída" na linha da pessoa em "Convidados"
+    U -> Tela : tocar em "Registrar saída" na linha da pessoa em "Convidados", na aba "Presença"
   end
   Tela -> Filtro : POST /api/meetings/{meetingId}/participants/{userId}/exit
   Filtro -> Ctrl : registerExit(meetingId, userId, auth)
@@ -82,7 +82,7 @@ group Saída individual (a própria, ou a de outra pessoa pelo presidente)
 end
 
 group Saída de todos que estão dentro (presidente)
-  U -> Painel : tocar em "Saída de todos que estão dentro"
+  U -> Painel : tocar em "Saída de todos que estão dentro", no cartão "Presença" da aba "Presença"
   Painel -> Tela : onExitAll()
   Tela --> U : confirmação "Registrar saída de todos"
   U -> Tela : confirmar com "Registrar"
@@ -98,18 +98,23 @@ group Saída de todos que estão dentro (presidente)
   Svc -> Svc : requireInProgress(meeting, now)
   Svc -> Meeting : statusAt(now)
   Meeting --> Svc : MeetingStatus
-  Svc -> PartRepo : findByMeetingIdOrderByUserNameAsc(meetingId)
-  PartRepo --> Svc : List<MeetingParticipant>
-  note right of Svc : inside contém quem tem entrada e ainda não tem saída;\nesses participantes recebem leftAt atual e leftBy = president
   alt presidente e reunião em andamento
-    Svc -> PartRepo : saveAll(inside)
+    Svc -> Acc : closeOpenExits(meeting, president, now)
+    activate Acc
+    Acc -> PartRepo : findByMeetingIdOrderByUserNameAsc(meeting.getId())
+    PartRepo --> Acc : List<MeetingParticipant>
+    note right of Acc : inside contém quem tem entrada e ainda não tem saída; esses participantes recebem\nleftAt = now e leftBy = president. O encerramento da reunião (RF49) usa o mesmo método
+    Acc -> PartRepo : saveAll(inside)
+    PartRepo --> Acc : List<MeetingParticipant>
     opt inside não vazio
-      Svc -> Acc : invalidateList(meeting)
+      Acc -> Acc : invalidateList(meeting)
       opt havia lista gerada
         Acc -> MeetRepo : save(meeting)
       end
     end
-    Svc -> Acc : audit(president, "MEETING_EXITS_REGISTERED_BULK", meeting, " | Pessoas: " + inside.size())
+    Acc --> Svc : int exits
+    deactivate Acc
+    Svc -> Acc : audit(president, "MEETING_EXITS_REGISTERED_BULK", meeting, " | Pessoas: " + exits)
     Acc -> AuditRepo : save(new AuditLog(user, action, details))
     Svc -> Acc : detail(meeting, president, now)
     Acc --> Svc : MeetingResponseDTO

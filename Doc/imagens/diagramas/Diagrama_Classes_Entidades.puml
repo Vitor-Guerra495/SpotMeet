@@ -31,6 +31,7 @@ class User <<entidade>> {
   -pendingNewEmail: String
   -newEmailToken: String
   -newEmailTokenExpiresAt: LocalDateTime
+  -deletedAt: LocalDateTime
 }
 class UserProfilePhoto <<entidade>> {
   -id: Long
@@ -144,8 +145,29 @@ class MeetingMinutes <<entidade>> {
   -updatedAt: LocalDateTime
   -submittedAt: LocalDateTime
   -closedAt: LocalDateTime
+  -tieApproves: Boolean
 }
 class MinutesResponse <<entidade>> {
+  -id: Long
+  -approved: boolean
+  -reason: String
+  -respondedAt: LocalDateTime
+}
+class MinutesVersion <<entidade>> {
+  -id: Long
+  -number: int
+  -topics: String
+  -decisions: String
+  -notes: String
+  -submittedAt: LocalDateTime
+  -closedAt: LocalDateTime
+  -replacedAt: LocalDateTime
+  -tieApproves: boolean
+  -approvals: int
+  -rejections: int
+  -pending: int
+}
+class MinutesVersionAnswer <<entidade>> {
   -id: Long
   -approved: boolean
   -reason: String
@@ -157,6 +179,9 @@ class MeetingPoll <<entidade>> {
   -description: String
   -openedAt: LocalDateTime
   -closedAt: LocalDateTime
+  -secret: boolean
+  -allowVoteChange: boolean
+  -showPartialResult: boolean
   +closingTime(): LocalDateTime
 }
 class PollVote <<entidade>> {
@@ -262,6 +287,7 @@ class "User" as UserRef_MeetingSeries_createdBy <<referência>> #F1F5FA
 class "User" as UserRef_MeetingFile_uploadedBy <<referência>> #F1F5FA
 class "User" as UserRef_MeetingMinutes_writtenBy <<referência>> #F1F5FA
 class "User" as UserRef_MinutesResponse_user <<referência>> #F1F5FA
+class "User" as UserRef_MinutesVersionAnswer_user <<referência>> #F1F5FA
 class "User" as UserRef_MeetingPoll_openedBy <<referência>> #F1F5FA
 class "User" as UserRef_MeetingPoll_closedBy <<referência>> #F1F5FA
 class "User" as UserRef_PollVote_user <<referência>> #F1F5FA
@@ -310,6 +336,9 @@ MeetingMinutes "*" --> "1" UserRef_MeetingMinutes_writtenBy : writtenBy
 MeetingMinutes +-- MinutesStatus
 MinutesResponse "*" --> "1" MeetingMinutes : minutes
 MinutesResponse "*" --> "1" UserRef_MinutesResponse_user : user
+MinutesVersion "*" --> "1" MeetingMinutes : minutes
+MinutesVersionAnswer "*" --> "1" MinutesVersion : version
+MinutesVersionAnswer "*" --> "1" UserRef_MinutesVersionAnswer_user : user
 MeetingPoll "*" --> "1" Meeting : meeting
 MeetingPoll "*" --> "1" UserRef_MeetingPoll_openedBy : openedBy
 MeetingPoll "*" --> "0..1" UserRef_MeetingPoll_closedBy : closedBy

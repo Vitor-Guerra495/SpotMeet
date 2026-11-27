@@ -12,6 +12,7 @@ entity "users" as users {
   bio : varchar(500)
   current_email_change_token : varchar(255)
   current_email_change_token_expires_at : timestamp
+  deleted_at : timestamp
   *email : varchar(255)
   *email_verified : boolean
   *name : varchar(255)
@@ -177,6 +178,7 @@ entity "meeting_minutes" as meeting_minutes {
   notes : varchar(2000)
   *status : varchar(20)
   submitted_at : timestamp
+  tie_approves : boolean
   topics : varchar(4000)
   *updated_at : timestamp
   *written_by_id : bigint <<FK>>
@@ -191,8 +193,34 @@ entity "minutes_responses" as minutes_responses {
   *user_id : bigint <<FK>>
 }
 
+entity "minutes_versions" as minutes_versions {
+  *id : bigint <<PK>>
+  *approvals : integer
+  closed_at : timestamp
+  decisions : varchar(4000)
+  *minutes_id : bigint <<FK>>
+  notes : varchar(2000)
+  *pending : integer
+  *rejections : integer
+  *replaced_at : timestamp
+  submitted_at : timestamp
+  *tie_approves : boolean
+  topics : varchar(4000)
+  *version_number : integer
+}
+
+entity "minutes_version_answers" as minutes_version_answers {
+  *id : bigint <<PK>>
+  *approved : boolean
+  reason : varchar(300)
+  *responded_at : timestamp
+  *user_id : bigint <<FK>>
+  *version_id : bigint <<FK>>
+}
+
 entity "meeting_polls" as meeting_polls {
   *id : bigint <<PK>>
+  *allow_vote_change : boolean
   closed_at : timestamp
   closed_by_id : bigint <<FK>>
   description : varchar(500)
@@ -200,6 +228,8 @@ entity "meeting_polls" as meeting_polls {
   *opened_at : timestamp
   *opened_by_id : bigint <<FK>>
   *question : varchar(150)
+  *secret : boolean
+  *show_partial_result : boolean
 }
 
 entity "poll_votes" as poll_votes {
@@ -247,6 +277,9 @@ meetings }o--|| users : created_by_id
 meetings }o--o| meeting_series : series_id
 minutes_responses }o--|| meeting_minutes : minutes_id
 minutes_responses }o--|| users : user_id
+minutes_version_answers }o--|| users : user_id
+minutes_version_answers }o--|| minutes_versions : version_id
+minutes_versions }o--|| meeting_minutes : minutes_id
 organization_invitations }o--|| users : invited_by_id
 organization_invitations }o--|| organizations : organization_id
 organization_invitations }o--|| users : user_id

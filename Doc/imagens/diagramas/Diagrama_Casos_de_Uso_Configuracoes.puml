@@ -1,0 +1,103 @@
+@startuml Diagrama_Casos_de_Uso_Configuracoes
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Configurações de Usuário
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 30
+
+actor "Visitante" as Visitante #F0EAF7
+actor "Usuário" as Usuario #EAF2FA
+actor "Administrador\ndo sistema" as Admin #FFF1DF
+rectangle "SpotMeet" as Box0 {
+  usecase "UC43 [Visitante]\nRecuperar conta" as UC43 #F0EAF7
+  usecase "UC42 [Usuário e Administrador]\nAlterar senha" as UC42 #EAF5EA
+  usecase "UC52 [Usuário e Administrador]\nHabilitar o bloqueio\nbiométrico" as UC52 #EAF5EA
+  usecase "UC44 [Usuário]\nConsultar dados pessoais" as UC44 #EAF2FA
+  usecase "UC45 [Usuário]\nAlterar nome e biografia" as UC45 #EAF2FA
+  usecase "UC46 [Usuário]\nAlterar disponibilidade" as UC46 #EAF2FA
+  usecase "UC47 [Usuário]\nAdicionar ou trocar foto de\nperfil" as UC47 #EAF2FA
+  usecase "UC48 [Usuário]\nRemover foto de perfil" as UC48 #EAF2FA
+  usecase "UC49 [Usuário]\nVer a foto de outra pessoa" as UC49 #EAF2FA
+  usecase "UC50 [Usuário]\nDefinir tema" as UC50 #EAF2FA
+  usecase "UC51 [Usuário]\nAlterar e-mail" as UC51 #EAF2FA
+  usecase "UC53 [Usuário]\nDefinir o prazo do bloqueio" as UC53 #EAF2FA
+  usecase "UC54 [Usuário]\nDesabilitar o bloqueio\nbiométrico" as UC54 #EAF2FA
+  usecase "UC55 [Usuário]\nExcluir a própria conta" as UC55 #EAF2FA
+  label " " as Pin0
+  label " " as Pin1
+  label " " as Pin2
+  label " " as Pin3
+  label " " as Pin4
+  label " " as Pin5
+  label " " as Pin6
+  label " " as Pin7
+  label " " as Pin8
+  label " " as Pin9
+  label " " as Pin10
+  label " " as Pin11
+  label " " as Pin12
+  label " " as Pin13
+  label " " as Pin14
+}
+
+Visitante <|- Admin
+Visitante <|- Usuario
+Visitante -[#6B4E9B]- UC43
+Usuario -[#3B6EA5]- UC42
+Admin -[#9A5B13]- UC42
+Usuario -[#3B6EA5]- UC52
+Admin -[#9A5B13]- UC52
+Usuario -[#3B6EA5]- UC44
+Usuario -[#3B6EA5]- UC45
+Usuario -[#3B6EA5]- UC46
+Usuario -[#3B6EA5]- UC47
+Usuario -[#3B6EA5]- UC48
+Usuario -[#3B6EA5]- UC49
+Usuario -[#3B6EA5]- UC50
+Usuario -[#3B6EA5]- UC51
+Usuario -[#3B6EA5]- UC53
+Usuario -[#3B6EA5]- UC54
+Usuario -[#3B6EA5]- UC55
+UC43 -[hidden]- Pin0
+UC43 -[hidden]- Pin1
+UC42 -[hidden]- Pin1
+UC42 -[hidden]- Pin2
+UC52 -[hidden]- Pin2
+UC52 -[hidden]- Pin3
+UC44 -[hidden]- Pin3
+UC44 -[hidden]- Pin4
+UC45 -[hidden]- Pin4
+UC45 -[hidden]- Pin5
+UC46 -[hidden]- Pin5
+UC46 -[hidden]- Pin6
+UC47 -[hidden]- Pin6
+UC47 -[hidden]- Pin7
+UC48 -[hidden]- Pin7
+UC48 -[hidden]- Pin8
+UC49 -[hidden]- Pin8
+UC49 -[hidden]- Pin9
+UC50 -[hidden]- Pin9
+UC50 -[hidden]- Pin10
+UC51 -[hidden]- Pin10
+UC51 -[hidden]- Pin11
+UC53 -[hidden]- Pin11
+UC53 -[hidden]- Pin12
+UC54 -[hidden]- Pin12
+UC54 -[hidden]- Pin13
+UC55 -[hidden]- Pin13
+UC55 -[hidden]- Pin14
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#F0EAF7>[Visitante]</back> | Visitante |
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+| <back:#EAF5EA>[Usuário e Administrador]</back> | Usuário e Administrador do sistema |
+<color:#6B4E9B>Linha roxa: Visitante.</color> <color:#3B6EA5>Linha azul: Usuário.</color> <color:#9A5B13>Linha marrom: Administrador do sistema.</color>
+Seta de ponta vazada: herança. O Usuário e o Administrador do sistema
+são Visitantes que entraram e também fazem o que o Visitante faz.
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

@@ -69,7 +69,9 @@ class OrganizationInvitationService <<service>> {
   +respond(invitationId: Long, accept: boolean, email: String): OrganizationInvitationResponseDTO
 }
 class EmailService <<service>> {
-
+  +sendAccessApprovedEmail(recipient: String, name: String, organization: String, approvedBy: String): void
+  +sendAccessRejectedEmail(recipient: String, name: String, organization: String, requestedAt: LocalDateTime, decidedBy: String): void
+  +sendOrganizationInvitationEmail(recipient: String, name: String, organization: String, invitedBy: String, expiresAt: Instant): void
 }
 interface AccessRequestRepository <<repository>> {
   +findOrganizationIdById(id: Long): Optional<Long>
@@ -78,39 +80,35 @@ interface AccessRequestRepository <<repository>> {
   +findByUserIdAndOrganizationId(userId: Long, organizationId: Long): List<AccessRequest>
   +findByUserId(userId: Long): List<AccessRequest>
   +findByOrganizationId(organizationId: Long): List<AccessRequest>
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<AccessRequest>): void
+  +findById(id: Long): Optional<AccessRequest>
+  +save(entity: AccessRequest): AccessRequest
 }
 interface AuditLogRepository <<repository>> {
-
+  -- herdados de JpaRepository --
+  +save(entity: AuditLog): AuditLog
 }
 interface CommitteeMemberRepository <<repository>> {
-  +findByUserIdAndCommitteeId(userId: Long, committeeId: Long): Optional<CommitteeMember>
-  +existsByUserIdAndCommitteeId(userId: Long, committeeId: Long): boolean
-  +existsByUserIdAndCommitteeIdAndStatus(userId: Long, committeeId: Long, status: CommitteeMembershipStatus): boolean
   +findByCommitteeId(committeeId: Long): List<CommitteeMember>
-  +findByCommitteeIdAndStatus(committeeId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
-  +findByCommitteeIdAndRole(committeeId: Long, role: CommitteeRole): List<CommitteeMember>
-  +findByUserId(userId: Long): List<CommitteeMember>
-  +findByUserIdAndStatus(userId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
-  +findByUserIdAndCommitteeOrganizationId(userId: Long, organizationId: Long): List<CommitteeMember>
-  +findByUserIdAndCommitteeOrganizationIdAndStatus(userId: Long, organizationId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
-  +findByCommitteeOrganizationIdAndStatus(organizationId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
-  +countByCommitteeIdAndStatus(committeeId: Long, status: CommitteeMembershipStatus): long
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<CommitteeMember>): void
 }
 interface CommitteeRepository <<repository>> {
-  +existsByNormalizedName(organizationId: Long, name: String, spaces: String, excludedId: Long): boolean
-  +findByOrganization(organization: Organization): List<Committee>
-  +findByOrganizationId(organizationId: Long): List<Committee>
   +findByOrganizationIdOrderByNameAsc(organizationId: Long): List<Committee>
-  +findByIdAndOrganizationId(id: Long, organizationId: Long): Optional<Committee>
-  +existsByOrganizationIdAndName(organizationId: Long, name: String): boolean
-  +findByOrganizationIdAndName(organizationId: Long, name: String): Optional<Committee>
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<Committee>): void
 }
 interface OrganizationInvitationRepository <<repository>> {
   +findByOrganizationIdAndUserId(organizationId: Long, userId: Long): Optional<OrganizationInvitation>
+  +findByUserIdAndStatus(userId: Long, status: InvitationStatus): List<OrganizationInvitation>
   +findOrganizationIdForRecipient(id: Long, userId: Long): Optional<Long>
   +findPendingForRecipient(userId: Long, status: InvitationStatus, now: Instant): List<OrganizationInvitation>
   +deleteByOrganizationId(organizationId: Long): void
   +deleteByOrganizationIdAndUserId(organizationId: Long, userId: Long): void
+  -- herdados de JpaRepository --
+  +findById(id: Long): Optional<OrganizationInvitation>
+  +save(entity: OrganizationInvitation): OrganizationInvitation
 }
 interface OrganizationMemberRepository <<repository>> {
   +findByUserIdAndOrganizationId(userId: Long, organizationId: Long): Optional<OrganizationMember>
@@ -119,6 +117,10 @@ interface OrganizationMemberRepository <<repository>> {
   +findByOrganizationIdAndRole(organizationId: Long, role: OrganizationRole): List<OrganizationMember>
   +existsByUserIdAndOrganizationId(userId: Long, organizationId: Long): boolean
   +countByOrganizationId(organizationId: Long): long
+  -- herdados de JpaRepository --
+  +delete(entity: OrganizationMember): void
+  +deleteAll(entities: Iterable<OrganizationMember>): void
+  +save(entity: OrganizationMember): OrganizationMember
 }
 interface OrganizationRepository <<repository>> {
   +findByIdForUpdate(id: Long): Optional<Organization>
@@ -131,9 +133,17 @@ interface OrganizationRepository <<repository>> {
   +findIdsByAccessKeyIgnoreCase(accessKey: String, spaces: String): List<Long>
   +findAllWithOwner(): List<Organization>
   +findByApprovedTrueAndListedTrueOrderByNameAsc(): List<Organization>
+  +existsByOwnerId(ownerId: Long): boolean
+  -- herdados de JpaRepository --
+  +delete(entity: Organization): void
+  +findById(id: Long): Optional<Organization>
+  +save(entity: Organization): Organization
 }
 interface UserRepository <<repository>> {
-
+  +findByEmail(email: String): Optional<User>
+  +findInviteCandidates(term: String, organizationId: Long, ownerId: Long, now: Instant, pageable: Pageable): List<User>
+  -- herdados de JpaRepository --
+  +findById(id: Long): Optional<User>
 }
 MembershipController --> MembershipService
 MembershipService --> AccessRequestRepository

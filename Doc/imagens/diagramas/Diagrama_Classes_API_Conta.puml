@@ -1,7 +1,7 @@
 @startuml Diagrama_Classes_API_Conta
 !pragma layout smetana
 title
-SpotMeet - Classes da API: Conta de usuário (RF01, RF02, RF14 a RF18)
+SpotMeet - Classes da API: Conta de usuário (RF01, RF02, RF14 a RF18 e RF50)
 end title
 hide circle
 skinparam classAttributeIconSize 0
@@ -23,6 +23,7 @@ class AuthController <<controller>> {
 class UserController <<controller>> {
   +getMyProfile(authentication: Authentication): ResponseEntity<?>
   +updateMyProfile(dto: UpdateUserProfileDTO, authentication: Authentication): ResponseEntity<?>
+  +deleteMyAccount(dto: DeleteAccountDTO, authentication: Authentication): ResponseEntity<?>
   +changeMyPassword(dto: ChangePasswordDTO, authentication: Authentication): ResponseEntity<?>
   +requestEmailChange(authentication: Authentication): ResponseEntity<?>
   +confirmEmailChange(dto: ConfirmEmailChangeDTO, authentication: Authentication): ResponseEntity<?>
@@ -54,6 +55,9 @@ class UserService <<service>> {
   +resendNewEmailCode(authenticatedEmail: String): CodeDeliveryResultDTO
   +completeEmailChange(authenticatedEmail: String, dto: CompleteEmailChangeDTO): User
 }
+class AccountDeletionService <<service>> {
+  +deleteAccount(email: String, confirmation: String): void
+}
 class ProfilePhotoService <<service>> {
   +get(email: String): ProfilePhotoResponseDTO
   +getOf(viewerEmail: String, userId: Long): ProfilePhotoResponseDTO
@@ -80,7 +84,7 @@ class EmailService <<service>> {
   +sendMeetingCanceledEmail(recipient: String, name: String, meeting: MeetingText.Mail, canceledBy: String, reason: String): void
   +sendInvitationDeclinedEmail(recipient: String, name: String, meeting: MeetingText.Mail, declinedBy: String, reason: String): void
   +sendMinutesForApprovalEmail(recipient: String, name: String, meeting: MeetingText.Mail, writer: String, sentAt: LocalDateTime): void
-  +sendMinutesApprovedEmail(recipient: String, name: String, meeting: MeetingText.Mail, result: String, closedAt: LocalDateTime): void
+  +sendMinutesApprovedEmail(recipient: String, name: String, meeting: MeetingText.Mail, result: String, why: String, closedAt: LocalDateTime): void
   +sendMinutesRejectedEmail(recipient: String, name: String, meeting: MeetingText.Mail, result: String, why: String, reasons: List<String[]>, closedAt: LocalDateTime, president: boolean): void
 }
 class EmailDeliveryService <<service>> {
@@ -115,15 +119,38 @@ class AuthenticationAttempts <<segurança>> {
 class UserDetailsServiceImpl <<segurança>> {
   +loadUserByUsername(email: String): UserDetails
 }
+interface AccessRequestRepository <<repository>> {
+  +findByUserId(userId: Long): List<AccessRequest>
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<AccessRequest>): void
+}
 interface AuditLogRepository <<repository>> {
-  +findByUserIdOrderByCreatedAtDesc(userId: Long): List<AuditLog>
-  +findByActionOrderByCreatedAtDesc(action: String): List<AuditLog>
-  +findByPeriod(start: LocalDateTime, end: LocalDateTime): List<AuditLog>
-  +findTop100ByOrderByCreatedAtDesc(): List<AuditLog>
-  +deleteAllExceptAdminLogs(adminId: Long): void
+  -- herdados de JpaRepository --
+  +save(entity: AuditLog): AuditLog
+}
+interface CommitteeMemberRepository <<repository>> {
+  +findByUserId(userId: Long): List<CommitteeMember>
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<CommitteeMember>): void
+}
+interface MeetingParticipantRepository <<repository>> {
+  +findByUserIdAndMeetingStartsAtAfter(userId: Long, time: LocalDateTime): List<MeetingParticipant>
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<MeetingParticipant>): void
+}
+interface OrganizationInvitationRepository <<repository>> {
+  +findByUserIdAndStatus(userId: Long, status: InvitationStatus): List<OrganizationInvitation>
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<OrganizationInvitation>): void
+}
+interface OrganizationRepository <<repository>> {
+  +existsByOwnerId(ownerId: Long): boolean
 }
 interface UserProfilePhotoRepository <<repository>> {
   +findByUserId(userId: Long): Optional<UserProfilePhoto>
+  -- herdados de JpaRepository --
+  +delete(entity: UserProfilePhoto): void
+  +save(entity: UserProfilePhoto): UserProfilePhoto
 }
 interface UserRepository <<repository>> {
   +findByEmail(email: String): Optional<User>
@@ -131,7 +158,18 @@ interface UserRepository <<repository>> {
   +findByEmailForUpdate(email: String): Optional<User>
   +findInviteCandidates(term: String, organizationId: Long, ownerId: Long, now: Instant, pageable: Pageable): List<User>
   +deleteAllExceptAdmin(adminId: Long): void
+  -- herdados de JpaRepository --
+  +findById(id: Long): Optional<User>
+  +save(entity: User): User
 }
+AccountDeletionService --> AccessRequestRepository
+AccountDeletionService --> AuditLogRepository
+AccountDeletionService --> CommitteeMemberRepository
+AccountDeletionService --> MeetingParticipantRepository
+AccountDeletionService --> OrganizationInvitationRepository
+AccountDeletionService --> OrganizationRepository
+AccountDeletionService --> UserProfilePhotoRepository
+AccountDeletionService --> UserRepository
 AuthController --> AuthenticationAttempts
 AuthController --> GoogleSignInService
 AuthController --> JwtUtil
@@ -145,6 +183,7 @@ ProfilePhotoController --> ProfilePhotoService
 ProfilePhotoService --> AuditLogRepository
 ProfilePhotoService --> UserProfilePhotoRepository
 ProfilePhotoService --> UserRepository
+UserController --> AccountDeletionService
 UserController --> JwtUtil
 UserController --> UserService
 UserDetailsServiceImpl --> UserRepository
@@ -152,7 +191,13 @@ UserService --> AuditLogRepository
 UserService --> AuthenticationAttempts
 UserService --> EmailService
 UserService --> UserRepository
-UserService -[hidden]down-> EmailDeliveryService
+UserService -[hidden]down-> EmailService
+AccountDeletionService -[hidden]down-> EmailDeliveryService
 ProfilePhotoService -[hidden]down-> GoogleSignInService
 EmailService -[hidden]down-> GoogleKeysClient
+AccessRequestRepository -[hidden]down-> MeetingParticipantRepository
+AuditLogRepository -[hidden]down-> OrganizationInvitationRepository
+CommitteeMemberRepository -[hidden]down-> OrganizationRepository
+MeetingParticipantRepository -[hidden]down-> UserProfilePhotoRepository
+OrganizationInvitationRepository -[hidden]down-> UserRepository
 @enduml

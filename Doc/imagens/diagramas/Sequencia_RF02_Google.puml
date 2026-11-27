@@ -10,7 +10,7 @@ skinparam maxMessageSize 180
 skinparam wrapWidth 180
 autonumber "<b>0"
 
-actor "Usuário ou\nAdministrador do sistema" as U
+actor "Visitante" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":AuthScreen" as Tela
 participant ":googleSignIn" as GoogleApp

@@ -13,6 +13,7 @@ actor "Usuário" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":usePendingInvitations" as Badge
 participant ":MeetingsScreen" as Tela
+participant ":meetingTabs" as Abas
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -91,11 +92,13 @@ group Abrir a aba "Reuniões" (e a cada 10 s, ao puxar para atualizar ou ao toca
   note right of ComSvc : mantém só os vínculos com role COMMITTEE_ADMIN
   ComSvc --> ComCtrl : List<CommitteeMemberResponseDTO>
   ComCtrl --> Tela : 200 List<CommitteeMemberResponseDTO>
-  Tela --> U : aviso de pendências (convites, atas e, para o presidente, recusas), filtros "Todas", "Próximas" e "Passadas",\nseções "Acontecendo agora", "Próximas" e "Anteriores", os selos "1 recusou" ou "N recusaram" e "Só visualização"\ne, para o presidente, o botão "+"
+  Tela --> U : aviso de pendências (convites, atas e, para o presidente, recusas), filtros "Todas", "Próximas" e "Passadas",\nseções "Acontecendo agora" (com quando a reunião termina), "Próximas" e "Anteriores", os selos "1 recusou" ou "N recusaram" e "Só visualização"\ne, para o presidente, o botão "+"
 end
 
 group Abrir o detalhe de uma reunião
   U -> Tela : tocar no cartão da reunião
+  Tela -> Tela : openDetail(meeting)
+  note right of Tela : abre o detalhe com os dados do cartão, na aba "Detalhes", e busca os participantes
   Tela -> Filtro : GET /api/meetings/{meetingId}
   Filtro -> Ctrl : getMeeting(meetingId, auth)
   Ctrl -> Svc : getMeeting(meetingId, email)
@@ -104,6 +107,7 @@ group Abrir o detalhe de uma reunião
   Svc -> Acc : findUser(email)
   Acc --> Svc : User
   Svc -> Acc : requireViewer(user, meeting.getCommittee())
+  Acc -> Acc : canView(user, committee)
   Acc -> CmRepo : findByUserIdAndCommitteeId(user.getId(), committee.getId())
   note right of Acc : committee é o parâmetro recebido por requireViewer
   CmRepo --> Acc : CommitteeMember
@@ -127,7 +131,11 @@ group Abrir o detalhe de uma reunião
     Acc --> Svc : MeetingResponseDTO (com os participantes)
     Svc --> Ctrl : MeetingResponseDTO
     Ctrl --> Tela : 200 MeetingResponseDTO
-    Tela --> U : modal "Detalhe da reunião" com datas, horário, frequência, local, link, pauta,\nanexo, "Seu convite", "Presença" e convidados com a resposta;\no presidente vê recusas e o líder sem participação vê "Só visualização", sem ações de participação
+    Tela -> Tela : renderTabs(meeting)
+    Tela -> Abas : meetingTabs(meeting.status)
+    Abas --> Tela : MeetingTab[]
+    note right of Abas : "Detalhes" e "Presença" (agendada ou cancelada), mais "Votações" (em andamento)\ne mais "Ata" (encerrada); "Votações" e "Ata" mostram o número de pendências
+    Tela --> U : modal "Detalhe da reunião", na aba "Detalhes": datas, horário, frequência, local, link, pauta, anexo,\n"Seu convite" e, para o presidente, as recusas e os botões "Editar reunião", "Encerrar reunião" e "Cancelar reunião";\no líder sem participação vê "Só visualização", sem ações de participação
   else sem permissão, ou reunião inexistente
     Svc --> Ctrl : SecurityException ou IllegalArgumentException
     Ctrl --> Handler : exceção propagada
@@ -136,8 +144,27 @@ group Abrir o detalhe de uma reunião
   end
 end
 
+group Trocar de aba e voltar
+  U -> Tela : tocar em "Presença", "Votações" ou "Ata"
+  Tela -> Tela : setTab(name)
+  note right of Tela : as abas ficam montadas e só a escolhida aparece: trocar de aba não envia requisição;\nse a aba deixar de existir com a mudança da situação, a tela mostra "Detalhes"
+  Tela --> U : "Presença": cartão "Presença" e "CONVIDADOS (n)" com a resposta e os registros;\n"Votações" e "Ata": os cartões da votação (RF43 a RF46) e da ata (RF37 a RF42)
+  U -> Tela : tocar na seta do cabeçalho ou no botão voltar do Android
+  Tela -> Tela : back()
+  alt página interna (lista de presença, cancelamento, votação ou ata)
+    Tela -> Abas : tabOfPage(view)
+    Abas --> Tela : MeetingTab
+    Tela --> U : volta à aba de onde a página veio
+  else outra aba (seta "Voltar a Detalhes")
+    Tela --> U : volta à aba "Detalhes"
+  else aba "Detalhes"
+    Tela -> Tela : closeDetail()
+    Tela --> U : fecha o detalhe; o X ("Fechar reunião") fecha de qualquer lugar
+  end
+end
+
 group Baixar o anexo da pauta
-  U -> Tela : tocar no anexo
+  U -> Tela : tocar no anexo, na aba "Detalhes"
   Tela -> Filtro : GET /api/meetings/{meetingId}/attachment
   Filtro -> FileCtrl : download(meetingId, auth)
   FileCtrl -> FileSvc : download(meetingId, email)
@@ -162,8 +189,9 @@ group Abrir a reunião pelo botão "Abrir no SpotMeet" do e-mail
   U -> LinkCtrl : GET /abrir/reuniao/{meetingId} (rota pública, no navegador)
   LinkCtrl --> U : página que redireciona para spotmeet://reunioes/{meetingId}
   U -> Tela : o celular abre o aplicativo na aba "Reuniões"
+  Tela -> Tela : openById(meetingId)
   Tela -> Filtro : GET /api/meetings/{meetingId}
-  note right of Tela : mesmo fluxo de "Abrir o detalhe de uma reunião"
+  note right of Tela : mesmo fluxo de "Abrir o detalhe de uma reunião"; o detalhe abre na aba "Detalhes"
 end
 
 group Consultar as reuniões de uma comissão (rota da API, o aplicativo usa /api/meetings/mine)

@@ -1,43 +1,27 @@
-# Segredos e configuração local
+# Segredos e configuracao local
 .env
 .env.*
 !.env.example
-
-# Arquivos de uso interno da equipe, fora do repositório
-DOCUMENTACAO.md
-docker-compose.yml
-documentacao_auditoria_seguranca_academica.md
-guia_inicializacao_ambiente.pdf
-Docs/
 
 # Ferramentas locais
 .claude/
 .serena/
 .vscode/
 .idea/
+.codex/
+.vscode/
 
-# Build e dependências
+# Build e dependencias
 backend/target/
 SpotMeetApp/node_modules/
 SpotMeetApp/.expo/
-SpotMeetApp/android/
-SpotMeetApp/ios/
-SpotMeetApp/dist/
-
-# Chaves de assinatura
-*.jks
-*.keystore
-*.p8
-*.p12
-*.key
-*.mobileprovision
-
-# Builds gerados localmente
-*.apk
-*.aab
-*:Zone.Identifier
 
 # Sistema
 .DS_Store
 Thumbs.db
 *.log
+
+# Builds gerados localmente (76MB+, geram no Android Studio quando precisar)
+*.apk
+*.apk:Zone.Identifier
+*.aab

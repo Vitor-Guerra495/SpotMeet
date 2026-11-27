@@ -34,13 +34,19 @@ end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
 group Acompanhar as respostas
-  U -> Ata : tocar em "Acompanhar Aprovação" no cartão "Ata" (Em aprovação)
+  U -> Ata : tocar em "Acompanhar Aprovação" na aba "Ata" da reunião encerrada (Em aprovação)
   Ata -> Ata : open("minutes-approval")
   Ata -> Tela : openPage(page)
   note right of Tela : setView('minutes-approval'): página "Aprovação da ata"
   Ata -> Min : countText(minutes)
   Min --> Ata : string
-  Ata --> U : contagem ("2 aprovaram, 1 reprovou, 1 sem resposta."), "Ver Ata" e "RESPOSTAS (N)",\numa linha por presente com "Aprovou", "Reprovou" ou "Sem resposta" e "Motivo: ..."
+  Ata -> Min : tieRuleText(minutes.tieApproves)
+  Min --> Ata : string
+  loop cada resposta com respondedAt
+    Ata -> Min : formatMoment(value)
+    Min --> Ata : string
+  end
+  Ata --> U : contagem ("2 aprovaram, 1 reprovou, 1 sem resposta."), "Ver Ata",\n"A ata é aprovada se a maioria de quem respondeu aprovar. Você também responde, se registrou entrada."\ncom a regra do empate, "Aprovar ou Reprovar" (presidente com entrada que ainda não respondeu, RF39)\nou "Você aprovou esta ata em ...", "Versões anteriores (N)" (quando há versões, RF42) e "RESPOSTAS (N)",\numa linha por presente, o presidente incluído, com "Aprovou", "Reprovou" ou "Sem resposta",\n"Respondeu em ..." e "Motivo: ..."
   loop a cada 10 segundos, enquanto o detalhe está aberto (useLiveSync)
     Tela -> Tela : load()
     Tela -> Tela : loadDetail(meetingId)
@@ -62,8 +68,10 @@ end
 group Encerrar a aprovação
   U -> Ata : tocar em "Encerrar Aprovação"
   Ata -> Ata : close()
+  Ata -> Min : tieRuleText(minutes.tieApproves)
+  Min --> Ata : string
   Ata -> Alerts : confirmAction(title, message, onConfirm)
-  note over Alerts, Conf : title "Encerrar a aprovação?"; message "N pessoas ainda não responderam.\nO resultado vale pela maioria de quem respondeu." ou "Todos já responderam. ...";\nsem confirmText, o botão de confirmação é "Confirmar"
+  note over Alerts, Conf : title "Encerrar a aprovação?"; message "N pessoas ainda não responderam.\nO resultado vale pela maioria de quem respondeu." ou "Todos já responderam. ...",\nseguido da regra do empate; sem confirmText, o botão de confirmação é "Confirmar"
   Conf --> U : diálogo com "Cancelar" e "Confirmar"
   U -> Conf : tocar em "Confirmar"
   Conf -> Ata : send(path, "POST", undefined, "Aprovação encerrada", "As pessoas presentes receberam o resultado por e-mail.")
@@ -84,19 +92,20 @@ group Encerrar a aprovação
   alt presidente e ata com status IN_APPROVAL
     Svc -> RespRepo : findByMinutesIdOrderByRespondedAtAsc(minutes.getId())
     RespRepo --> Svc : List<MinutesResponse>
-    note right of Svc : approvals = respostas aprovadas; rejections = as demais;\naprovada só quando approvals > rejections (empate ou nenhuma resposta reprova).\nminutes recebe status APPROVED ou REJECTED e closedAt = now
+    note right of Svc : approvals = respostas aprovadas; rejections = as demais;\ntie = approvals igual a rejections, com approvals maior que zero;\naprovada quando approvals > rejections ou, no empate, quando minutes.isTieApproves() é verdadeiro;\nnenhuma resposta reprova. minutes recebe status APPROVED ou REJECTED e closedAt = now
     Svc -> MinRepo : save(minutes)
     Svc -> Svc : presentPeople(meeting)
     Svc -> PartRepo : findByMeetingIdOrderByUserNameAsc(meeting.getId())
     PartRepo --> Svc : List<MeetingParticipant>
-    note right of Svc : present são os participantes com enteredAt;\npending = presentes menos quem escreveu, menos as respostas
+    note right of Svc : present são os participantes com enteredAt;\npending = presentes (o presidente incluído) menos as respostas
     Svc -> Svc : resultText(approvals, rejections, Math.max(0, pending))
     note right of Svc : result, por exemplo "2 aprovaram, 1 reprovou, 1 sem resposta."
     Svc -> Txt : mail(meeting, MeetingService.appLink(meeting.getId()))
     Txt --> Svc : MeetingText.Mail
     alt aprovada
+      note right of Svc : why é "A maioria de quem respondeu aprovou." ou, no empate,\n"Houve empate, e a regra escolhida no envio aprova a ata."
       loop cada person de present
-        Svc -> Mail : sendMinutesApprovedEmail(person.getEmail(), person.getName(), mail, result, now)
+        Svc -> Mail : sendMinutesApprovedEmail(person.getEmail(), person.getName(), mail, result, why, now)
       end
     else reprovada
       note right of Svc : reasons reúne nome e motivo de cada reprovação;\nwhy é "Ninguém respondeu.", "Houve empate entre as respostas."\nou "A maioria de quem respondeu reprovou."
@@ -108,8 +117,8 @@ group Encerrar a aprovação
       end
     end
     note right of Mail : e-mails "Ata aprovada: título" ou "Ata reprovada: título" só para quem registrou entrada;\nenvio assíncrono, depois do commit
-    Svc -> Acc : audit(president, "MEETING_MINUTES_APPROVED", meeting, " | Aprovaram: " + approvals + " | Reprovaram: " + rejections)
-    note right of Acc : na reprovação, a ação é MEETING_MINUTES_REJECTED
+    Svc -> Acc : audit(president, "MEETING_MINUTES_APPROVED", meeting, " | Aprovaram: " + approvals + " | Reprovaram: " + rejections + tieDetail)
+    note right of Acc : na reprovação, a ação é MEETING_MINUTES_REJECTED; tieDetail é " | Empate: aprova"\nou " | Empate: reprova" só quando houve empate, e vazio caso contrário
     Acc -> AuditRepo : save(new AuditLog(user, action, details))
     Svc -> Svc : view(meeting, president)
     note right of Svc : monta o MinutesResponseDTO, como no RF42
@@ -120,10 +129,19 @@ group Encerrar a aprovação
     Min --> Ata : Minutes
     Ata --> U : aviso "Aprovação encerrada" (As pessoas presentes receberam o resultado por e-mail.)
     Ata -> Tela : refreshDetail()
-    Ata -> Min : rejectionText(minutes)
+    alt ata aprovada
+      Ata -> Min : approvalText(minutes)
+      Min --> Ata : string
+      note right of Min : "A maioria de quem respondeu aprovou." ou, no empate,\n"Houve empate, e a regra escolhida no envio aprova a ata."
+    else ata reprovada
+      Ata -> Min : rejectionText(minutes)
+      Min --> Ata : string
+      note right of Min : "Sem respostas, a ata não é aprovada.",\n"Houve empate entre as respostas." ou "A maioria de quem respondeu reprovou."
+    end
+    Ata -> Min : formatMoment(value)
     Min --> Ata : string
-    note right of Min : usado só na reprovação: "Sem respostas, a ata não é aprovada.",\n"Houve empate entre as respostas." ou "A maioria de quem respondeu reprovou."
-    Ata --> U : "Ata aprovada" ("A maioria de quem respondeu aprovou." e "Esta ata não pode mais ser editada.")\nou "Ata reprovada", com o motivo do resultado e "Corrigir e Reenviar" (RF41)
+    Ata --> U : "Ata aprovada" (com o motivo do resultado, "Aprovada em ..." e "Esta ata não pode mais ser editada.")\nou "Ata reprovada", com o motivo do resultado, "Reprovada em ..." e "Corrigir e Reenviar" (RF41)
+    note right of Tela : de volta à aba "Ata", o presidente vê "Aprovada em ...", seguido do mesmo motivo (approvalText),\ncom "Ver Ata", ou a reprovação com "Reprovada em ...", "Corrigir e Reenviar"\ne o número 1 no nome da aba (pendingMinutes)
   else não é presidente ou ata fora de aprovação
     Svc --> Ctrl : SecurityException ou IllegalStateException ("A ata não está em aprovação.")
     Ctrl --> Handler : exceção propagada

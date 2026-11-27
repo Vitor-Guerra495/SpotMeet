@@ -10,8 +10,10 @@ skinparam maxMessageSize 300
 autonumber "<b>0"
 
 actor "Usuário\n(dono ou vice da organização)" as U
+actor "Administrador\ndo sistema" as A
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":OrganizationScreen" as Tela
+participant ":AdminOrganizationsScreen" as AdmTela
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -87,7 +89,7 @@ group Editar a organização
         AuditRepo --> Svc : AuditLog
         Svc --> Ctrl : OrganizationResponseDTO
         Ctrl --> Tela : 200 OrganizationResponseDTO
-        Tela --> U : exibe o aviso "Organização atualizada. Se você mudou a chave, avise quem ainda vai solicitar acesso." e fecha o formulário
+        Tela --> U : exibe o aviso "Organização atualizada. Uma chave alterada passa a valer para novas solicitações." e fecha o formulário
       else nome, chave ou CNPJ já em uso
         Svc --> Ctrl : IllegalArgumentException
         Ctrl --> Tela : 409 (mensagem em texto)
@@ -161,9 +163,15 @@ group Excluir a organização
 end
 
 group Transferir a liderança
-  U -> Tela : tocar em "Transferir liderança", escolher o integrante e confirmar com "Transferir"
-  note over Tela : o botão só aparece para organização aprovada; o SYSADMIN usa a AdminOrganizationsScreen
-  Tela -> Filtro : POST /api/organizations/{organizationId}/members/{userId}/make-owner
+  alt pelo dono da organização
+    U -> Tela : tocar em "Transferir liderança", escolher o integrante e confirmar com "Transferir"
+    note over Tela : o botão só aparece para organização aprovada
+    Tela -> Filtro : POST /api/organizations/{organizationId}/members/{userId}/make-owner
+  else pelo Administrador do sistema (SYSADMIN), na aba "Organizações" do painel
+    A -> AdmTela : abrir os detalhes da organização, tocar em "Transferir liderança",\nescolher o integrante e confirmar com "Transferir"
+    note over AdmTela : o botão só aparece para organização aprovada com outro integrante;\na lista vem de GET /api/organizations/{organizationId}/members
+    AdmTela -> Filtro : POST /api/organizations/{organizationId}/members/{userId}/make-owner
+  end
   Filtro -> LCtrl : transfer(organizationId, userId, authentication)
   activate LCtrl
   LCtrl -> MSvc : transferLeadership(organizationId, userId, executorEmail)
@@ -185,25 +193,50 @@ group Transferir a liderança
       MSvc -> AuditRepo : save(new AuditLog(executor, "ORGANIZATION_LEADER_CHANGED", details))
       AuditRepo --> MSvc : AuditLog
       MSvc --> LCtrl : OrganizationLeadershipResponseDTO
-      LCtrl --> Tela : 200 OrganizationLeadershipResponseDTO
-      Tela --> U : exibe o aviso "Liderança transferida. Seu papel agora é membro." e abre "Comissões"
+      alt pedido do dono
+        LCtrl --> Tela : 200 OrganizationLeadershipResponseDTO
+        Tela --> U : exibe o aviso "Liderança transferida. Seu papel agora é membro." e abre "Comissões"
+      else pedido do Administrador do sistema
+        LCtrl --> AdmTela : 200 OrganizationLeadershipResponseDTO
+        AdmTela --> A : exibe "Liderança transferida. O antigo dono passou a ser membro comum."\ne recarrega a lista de organizações
+      end
     else destino já é o dono ou liderança inconsistente
       MSvc --> LCtrl : IllegalStateException
-      LCtrl --> Tela : 409 (mensagem)
-      Tela --> U : exibe a mensagem de erro
+      alt pedido do dono
+        LCtrl --> Tela : 409 (mensagem)
+        Tela --> U : exibe a mensagem de erro
+      else pedido do Administrador do sistema
+        LCtrl --> AdmTela : 409 (mensagem)
+        AdmTela --> A : exibe a mensagem do servidor na folha "Transferir liderança"
+      end
     else destino fora da organização
       MSvc --> LCtrl : IllegalArgumentException
-      LCtrl --> Tela : 404 (mensagem)
-      Tela --> U : exibe a mensagem de erro
+      alt pedido do dono
+        LCtrl --> Tela : 404 (mensagem)
+        Tela --> U : exibe a mensagem de erro
+      else pedido do Administrador do sistema
+        LCtrl --> AdmTela : 404 (mensagem)
+        AdmTela --> A : exibe a mensagem do servidor na folha "Transferir liderança"
+      end
     end
   else organização não aprovada
     MSvc --> LCtrl : IllegalStateException
-    LCtrl --> Tela : 409 "A liderança só pode ser transferida depois que a organização for aprovada."
-    Tela --> U : exibe a mensagem de erro
+    alt pedido do dono
+      LCtrl --> Tela : 409 "A liderança só pode ser transferida depois que a organização for aprovada."
+      Tela --> U : exibe a mensagem de erro
+    else pedido do Administrador do sistema
+      LCtrl --> AdmTela : 409 "A liderança só pode ser transferida depois que a organização for aprovada."
+      AdmTela --> A : exibe a mensagem do servidor na folha "Transferir liderança"
+    end
   else executor não é o dono nem SYSADMIN
     MSvc --> LCtrl : SecurityException
-    LCtrl --> Tela : 403 (mensagem)
-    Tela --> U : exibe o acesso negado
+    alt pedido do dono
+      LCtrl --> Tela : 403 (mensagem)
+      Tela --> U : exibe o acesso negado
+    else pedido do Administrador do sistema
+      LCtrl --> AdmTela : 403 (mensagem)
+      AdmTela --> A : fecha os detalhes, limpa as listas e exibe a mensagem no painel
+    end
   end
   deactivate MSvc
   deactivate LCtrl

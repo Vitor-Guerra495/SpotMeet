@@ -48,31 +48,59 @@ class AppReleaseService <<service>> {
   +getAndroidRelease(): Optional<AndroidReleaseDTO>
 }
 class EmailService <<service>> {
-
+  +sendOrganizationApprovedEmail(recipient: String, name: String, organization: String): void
+  +sendOrganizationRejectedEmail(recipient: String, name: String, organization: String, reason: String): void
+  +sendOrganizationBlockedEmail(recipient: String, name: String, organization: String, reason: String): void
+  +sendOrganizationReactivatedEmail(recipient: String, name: String, organization: String): void
 }
 interface AccessRequestRepository <<repository>> {
-
+  -- herdados de JpaRepository --
+  +deleteAllInBatch(): void
 }
 interface AuditLogRepository <<repository>> {
-
+  +findByUserIdOrderByCreatedAtDesc(userId: Long): List<AuditLog>
+  +findByActionOrderByCreatedAtDesc(action: String): List<AuditLog>
+  +findByPeriod(start: LocalDateTime, end: LocalDateTime): List<AuditLog>
+  +findTop100ByOrderByCreatedAtDesc(): List<AuditLog>
+  +deleteAllExceptAdminLogs(adminId: Long): void
+  -- herdados de JpaRepository --
+  +count(): long
+  +save(entity: AuditLog): AuditLog
 }
 interface CommitteeMemberRepository <<repository>> {
-
+  -- herdados de JpaRepository --
+  +deleteAllInBatch(): void
 }
 interface CommitteeRepository <<repository>> {
-
+  +findByOrganizationIdOrderByNameAsc(organizationId: Long): List<Committee>
+  -- herdados de JpaRepository --
+  +count(): long
+  +deleteAllInBatch(): void
 }
 interface OrganizationInvitationRepository <<repository>> {
-
+  -- herdados de JpaRepository --
+  +deleteAllInBatch(): void
 }
 interface OrganizationMemberRepository <<repository>> {
-
+  +findByOrganizationId(organizationId: Long): List<OrganizationMember>
+  -- herdados de JpaRepository --
+  +deleteAllInBatch(): void
 }
 interface OrganizationRepository <<repository>> {
-
+  +findByIdForUpdate(id: Long): Optional<Organization>
+  +findAllWithOwner(): List<Organization>
+  -- herdados de JpaRepository --
+  +deleteAllInBatch(): void
+  +findAll(): List<Organization>
+  +save(entity: Organization): Organization
 }
 interface UserRepository <<repository>> {
-
+  +findByEmail(email: String): Optional<User>
+  +findByEmailForUpdate(email: String): Optional<User>
+  +deleteAllExceptAdmin(adminId: Long): void
+  -- herdados de JpaRepository --
+  +findAll(): List<User>
+  +save(entity: User): User
 }
 AdminController --> AdminService
 AdminService --> AccessRequestRepository

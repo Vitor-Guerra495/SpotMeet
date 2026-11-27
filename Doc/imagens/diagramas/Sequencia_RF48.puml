@@ -10,35 +10,116 @@ skinparam maxMessageSize 280
 autonumber "<b>0"
 
 actor "Usuário" as U
+actor "Administrador do sistema" as Adm
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":SettingsScreen" as Tela
+participant ":AdminUi" as AUi
 participant ":HelpCenter" as Ajuda
 participant ":helpTopics" as Topicos
+participant ":PdfButton" as Pdf
+participant ":pdfPages" as Pages
+participant ":pdfExport" as Export
 end box
-note over Ajuda, Topicos : a ajuda não consulta o servidor: o texto dos 23 tópicos está nas constantes\nHELP_TOPICS, PROFILE_LABELS e PROFILE_HINTS do módulo helpTopics, sem imagens;\no mesmo módulo gera o documento Doc/06-manual-de-uso.md
+box "API (backend)" #F6FFF4
+participant ":JwtAuthFilter" as Filtro
+participant ":OrganizationController" as OrgCtrl
+participant ":OrganizationService" as OrgSvc
+participant ":CommitteeController" as ComCtrl
+participant ":CommitteeService" as ComSvc
+end box
+note over Ajuda, Topicos : o texto dos 32 tópicos está nas constantes HELP_TOPICS, PROFILE_LABELS e PROFILE_HINTS\ndo módulo helpTopics, sem imagens; o mesmo módulo gera o documento Doc/06-manual-de-uso.md, com todas as partes
 
 group Consultar os tópicos por perfil
-  U -> Tela : tocar em "Ajuda", na seção "REUNIÕES E AJUDA" de "Ajustes"
-  Tela -> Tela : changeSection('help')
-  Tela -> Tela : switchSection(next)
-  Tela -> Ajuda : HelpCenter({ topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
-  note right of Tela : título "Ajuda", subtítulo "Manual de utilização do SpotMeet."\ne seta "Voltar a Ajustes"; helpTopic nulo
-  note right of Ajuda : estado inicial: query vazia e openProfile igual a all ("Primeiros Passos" aberto);\ncada cartão conta os tópicos do perfil em HELP_TOPICS
-  Ajuda --> U : campo "BUSCAR UM TÓPICO" e os cartões "Primeiros Passos" (6 tópicos · Todos),\n"Membro" (5 · Seu perfil), "Presidente da comissão" (5 · Quem preside uma comissão),\n"Dono e vice-líder da organização" (3 · Quem lidera uma organização)\ne "Administrador do sistema" (4 · Equipe do SpotMeet)
+  alt usuário, pela página "Ajuda" de "Ajustes"
+    U -> Tela : tocar em "Ajuda", na seção "REUNIÕES E AJUDA" de "Ajustes"
+    Tela -> Tela : changeSection('help')
+    Tela -> Tela : switchSection(next)
+    note right of Tela : título "Ajuda", subtítulo "Manual de utilização do SpotMeet."\ne seta "Voltar a Ajustes"; helpTopic nulo e helpProfile igual a all
+    Tela -> Tela : setHelpAccess(null)
+    Tela -> Ajuda : HelpCenter({ access: helpAccess, offline: helpOffline, onRetry, topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
+    Ajuda --> U : "Carregando os tópicos do seu perfil.", com "Primeiros Passos", "Membro" e "Problemas e soluções"
+    par papel nas organizações
+      Tela -> Filtro : GET /api/organizations/mine (Authorization: Bearer token)
+      Filtro -> OrgCtrl : listMyOrganizations(authentication)
+      OrgCtrl -> OrgSvc : listMyOrganizations(email)
+      note right of OrgSvc : consulta descrita no RF07
+      OrgSvc --> OrgCtrl : List<OrganizationResponseDTO>
+      OrgCtrl --> Tela : 200 List<OrganizationResponseDTO>
+    else comissões que preside
+      Tela -> Filtro : GET /api/committees/presided (Authorization: Bearer token)
+      Filtro -> ComCtrl : listPresidedCommittees(auth)
+      ComCtrl -> ComSvc : listPresidedCommittees(getEmail(auth))
+      note right of ComSvc : consulta descrita no RF28
+      ComSvc --> ComCtrl : List<CommitteeMemberResponseDTO>
+      ComCtrl --> Tela : 200 List<CommitteeMemberResponseDTO>
+    end
+    note right of Tela : as duas leituras usam fetch com o token da sessão e correm juntas (Promise.all)
+    alt as duas respostas chegaram
+      Tela -> Topicos : helpAccessFrom(organizations, presided)
+      note right of Topicos : president: preside pelo menos uma comissão;\nleader: myRole ORG_OWNER, ORG_VICE_OWNER ou ORG_SUBOWNER em alguma organização;\nownerOrVice: ORG_OWNER ou ORG_VICE_OWNER; admin sempre falso
+      Topicos --> Tela : HelpAccess
+      Tela -> Tela : setHelpAccess(access)
+    else resposta de erro ou falha de conexão
+      Tela -> Tela : setHelpAccess(BASIC_ACCESS)
+      Tela -> Tela : setHelpOffline(true)
+      note right of Tela : BASIC_ACCESS mostra só "Primeiros Passos", "Membro" e "Problemas e soluções"
+    end
+  else administrador do sistema, pelo cabeçalho das telas de administração
+    Adm -> AUi : tocar no botão "Ajuda" (ícone de interrogação) do cabeçalho
+    note right of AUi : o botão fica no canto direito do cabeçalho (AdminHeader) das telas "Aprovações",\n"Organizações", "Monitoramento" e "Controles"; nas três primeiras, ao lado do atualizar
+    AUi -> AUi : setOpen(true)
+    AUi -> Ajuda : HelpCenter({ access: ADMIN_ACCESS, topicId, onOpenTopic: setTopicId, query, onQuery: setQuery, openProfile, onOpenProfile: setOpenProfile })
+    note right of AUi : janela "Ajuda", com o botão "Fechar janela"; openProfile começa igual a admin;\nnão há consulta ao servidor
+  end
+  Ajuda -> Topicos : visibleTopics(shown)
+  activate Topicos
+  loop para cada tópico de HELP_TOPICS
+    Topicos -> Topicos : canSeeTopic(topic, access)
+    note right of Topicos : a parte "Administrador do sistema" só para o administrador, que vê só ela;\n"Presidente da comissão" com president; "Líderes da organização" com leader,\ne "Aprovar pedidos de acesso" só com ownerOrVice; "Primeiros Passos", "Membro" e "Problemas e soluções" para o usuário
+  end
+  Topicos --> Ajuda : HelpTopic[]
+  deactivate Topicos
+  alt usuário
+    Ajuda --> U : campo "BUSCAR UM TÓPICO" ("Ex: ata, convite, votação") e os cartões dos perfis que ele vê:\n"Primeiros Passos" (6 tópicos · Todos), "Membro" (5 · Seu perfil),\n"Presidente da comissão" (6 · Quem preside uma comissão),\n"Líderes da organização" (3, ou 2 para o subdono · Dono, vice-líder e subdono) e,\npor último, "Problemas e soluções" (8 · Quando algo não funciona)
+    opt sem conexão com o servidor
+      Ajuda --> U : "Sem conexão com o servidor.", "Aparecem só Primeiros Passos, Membro e Problemas e soluções.\nOs tópicos de presidente e de líder voltam com a conexão." e "Tentar Novamente"
+      U -> Ajuda : tocar em "Tentar Novamente"
+      Ajuda -> Tela : onRetry()
+      Tela -> Tela : setHelpAttempt(value => value + 1)
+      note right of Tela : repete as duas leituras
+    end
+  else administrador do sistema
+    Ajuda --> Adm : campo "BUSCAR UM TÓPICO" ("Ex: bloquear, servidor, senha")\ne o cartão "Administrador do sistema" (4 tópicos · Equipe do SpotMeet), aberto
+  end
   U -> Ajuda : tocar no cartão de um perfil
-  Ajuda -> Tela : onOpenProfile(expanded ? null : profile)
+  note right of U : o administrador do sistema faz o mesmo na janela "Ajuda"
+  alt página "Ajuda" do usuário
+    Ajuda -> Tela : onOpenProfile(expanded ? null : profile)
+    note right of Tela : onOpenProfile é o setHelpProfile da tela
+  else janela "Ajuda" do administrador
+    Ajuda -> AUi : onOpenProfile(expanded ? null : profile)
+    note right of AUi : onOpenProfile é o setOpenProfile do AdminUi
+  end
   Ajuda -> Ajuda : topicRow(item)
   Ajuda --> U : títulos dos tópicos do perfil; o cartão aberto antes é fechado
 end
 
 group Buscar um tópico
   U -> Ajuda : digitar no campo "Buscar um tópico" (por exemplo, "ata")
-  Ajuda -> Tela : onQuery(text)
-  Ajuda -> Topicos : searchTopics(query)
+  note right of U : o administrador do sistema faz o mesmo na janela "Ajuda"
+  alt página "Ajuda" do usuário
+    Ajuda -> Tela : onQuery(text)
+    note right of Tela : onQuery é o setHelpQuery da tela
+  else janela "Ajuda" do administrador
+    Ajuda -> AUi : onQuery(text)
+    note right of AUi : onQuery é o setQuery do AdminUi
+  end
+  Ajuda -> Topicos : searchTopics(query, shown)
   activate Topicos
   Topicos -> Topicos : fold(query)
   note right of Topicos : fold tira os acentos (normalize NFD) e passa a minúsculas;\nas palavras são separadas pelos espaços; texto vazio devolve a lista vazia
-  loop para cada tópico de HELP_TOPICS
+  Topicos -> Topicos : visibleTopics(access)
+  loop para cada tópico que a pessoa vê
     Topicos -> Topicos : fold([topic.title, topic.summary, ...topic.steps, topic.note?.title ?? '', topic.note?.text ?? ''].join(' '))
     note right of Topicos : o tópico entra quando cada palavra digitada é o início de uma palavra\ndo título, do resumo, dos passos ou do destaque ("ata" não encontra "data");\nos relacionados não entram na busca
   end
@@ -48,39 +129,97 @@ group Buscar um tópico
     Ajuda -> Ajuda : topicRow(item, true)
     Ajuda --> U : "1 tópico encontrado." ou "N tópicos encontrados.", com o título e o perfil de cada tópico
   else nenhum tópico
-    Ajuda --> U : "Nenhum tópico encontrado.", "Tente outra palavra, como ata, convite ou votação."\ne o botão "Limpar Busca"
+    Ajuda --> U : "Nenhum tópico encontrado.", "Tente outra palavra, como ata, convite ou votação."\n(para o administrador, "bloquear, servidor ou senha") e o botão "Limpar Busca"
   end
   opt limpar a busca
     U -> Ajuda : tocar no "x" do campo ("Limpar busca") ou em "Limpar Busca"
-    Ajuda -> Tela : onQuery('')
+    note right of Ajuda : chama onQuery('') no mesmo destino da digitação:\na tela, para o usuário, ou o AdminUi, para o administrador
     Ajuda --> U : volta aos cartões dos perfis
   end
 end
 
 group Abrir um tópico e os relacionados
   U -> Ajuda : tocar em um tópico (na lista de um perfil, nos resultados ou em "VEJA TAMBÉM")
-  Ajuda -> Tela : onOpenTopic(topic.id)
-  note right of Tela : onOpenTopic é o setHelpTopic da tela; a chave da rolagem muda com o tópico\ne a página é montada de novo, do topo
-  Tela -> Ajuda : HelpCenter({ topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
-  Ajuda --> U : título, perfil ("Todos" nos Primeiros Passos), resumo, "PASSO A PASSO" numerado,\ndestaque (quando há) e "VEJA TAMBÉM" com dois tópicos relacionados
-  note right of Tela : com o tópico aberto, a seta passa a "Voltar à Ajuda"
+  note right of U : o administrador do sistema faz o mesmo na janela "Ajuda"
+  alt página "Ajuda" do usuário
+    Ajuda -> Tela : onOpenTopic(topic.id)
+    note right of Tela : onOpenTopic é o setHelpTopic da tela; a chave da rolagem muda com o tópico\ne a página é montada de novo, do topo
+    Tela -> Ajuda : HelpCenter({ access: helpAccess, offline: helpOffline, onRetry, topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
+  else janela "Ajuda" do administrador
+    Ajuda -> AUi : onOpenTopic(topic.id)
+    note right of AUi : onOpenTopic é o setTopicId do AdminUi
+    AUi -> Ajuda : HelpCenter({ access: ADMIN_ACCESS, topicId, onOpenTopic: setTopicId, query, onQuery: setQuery, openProfile, onOpenProfile: setOpenProfile })
+  end
+  Ajuda -> Topicos : relatedTopics(topic, shown)
+  Topicos --> Ajuda : HelpTopic[]
+  note right of Topicos : só os relacionados que a pessoa pode ver (canSeeTopic);\num tópico que ela não vê não abre
+  Ajuda --> U : título, perfil ("Todos" nos Primeiros Passos), resumo, "PASSO A PASSO" numerado,\ndestaque (quando há) e "VEJA TAMBÉM", que some quando não sobra nenhum relacionado
+  note right of Tela : com o tópico aberto, a seta passa a "Voltar à Ajuda";\nna janela do administrador, aparece o botão "Voltar à Ajuda" no topo
   alt tocar em um tópico de "VEJA TAMBÉM"
     U -> Ajuda : tocar no tópico relacionado
-    Ajuda -> Tela : onOpenTopic(topic.id)
-    Tela -> Ajuda : HelpCenter({ topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
+    note right of Ajuda : chama onOpenTopic(topic.id) no mesmo destino do primeiro toque:\na tela, para o usuário, ou o AdminUi, para o administrador
     Ajuda --> U : página do tópico relacionado
-  else voltar à lista
+  else voltar à lista, na página do usuário
     U -> Tela : tocar em "Voltar à Ajuda" ou no botão voltar do celular
     note right of Tela : o botão do celular chega pelo BackHandler, registrado ao ganhar o foco
     Tela -> Tela : setHelpTopic(null)
-    Tela -> Ajuda : HelpCenter({ topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
+    Tela -> Ajuda : HelpCenter({ access: helpAccess, offline: helpOffline, onRetry, topicId: helpTopic, onOpenTopic: setHelpTopic, query: helpQuery, onQuery: setHelpQuery, openProfile: helpProfile, onOpenProfile: setHelpProfile })
     Ajuda --> U : resultados ou cartões dos perfis, com a busca e o perfil aberto preservados
+  else voltar à lista, na janela do administrador
+    Adm -> AUi : tocar em "Voltar à Ajuda" ou no botão voltar do celular
+    note right of AUi : o botão do celular chega pelo onRequestClose da janela
+    AUi -> AUi : setTopicId(null)
+    AUi -> Ajuda : HelpCenter({ access: ADMIN_ACCESS, topicId, onOpenTopic: setTopicId, query, onQuery: setQuery, openProfile, onOpenProfile: setOpenProfile })
+    Ajuda --> Adm : resultados ou cartão "Administrador do sistema", com a busca e o perfil aberto preservados
   end
   opt sair da Ajuda
-    U -> Tela : tocar em "Voltar a Ajustes" ou no botão voltar do celular, sem tópico aberto
-    Tela -> Tela : changeSection('menu')
-    note right of Tela : switchSection limpa helpQuery e repõe helpProfile = all.\nTrocar de aba fecha o tópico e retorna ao menu, mas preserva busca e perfil.
-    Tela --> U : menu de Ajustes
+    alt usuário
+      U -> Tela : tocar em "Voltar a Ajustes" ou no botão voltar do celular, sem tópico aberto
+      Tela -> Tela : changeSection('menu')
+      note right of Tela : switchSection limpa helpQuery e repõe helpProfile = all.\nTrocar de aba fecha o tópico e retorna ao menu, mas preserva busca e perfil.
+      Tela --> U : menu de Ajustes
+    else administrador do sistema
+      Adm -> AUi : tocar em "Fechar janela" ou no botão voltar do celular, sem tópico aberto
+      AUi -> AUi : close()
+      note right of AUi : fecha a janela e a deixa no início: sem tópico, sem busca\ne com a parte "Administrador do sistema" aberta
+      AUi --> Adm : tela de administração em que estava
+    end
   end
+end
+
+group Baixar o manual em PDF
+  note over Ajuda : o botão "Baixar Manual em PDF" aparece no fim da lista dos perfis, com\n"O PDF tem os tópicos do seu perfil, para ler fora do aplicativo ou guardar.",\nquando access não é nulo e não há busca digitada
+  Ajuda -> Pdf : PdfButton({ label: 'Baixar Manual em PDF', fileName: 'Manual do SpotMeet.pdf', html })
+  U -> Pdf : tocar em "Baixar Manual em PDF"
+  note right of U : o administrador do sistema faz o mesmo na janela "Ajuda"
+  Pdf -> Pdf : run()
+  Pdf -> Pages : manualPdf(shown, new Date())
+  note right of Pdf : html é a função () => manualPdf(shown, new Date()), montada pelo HelpCenter;\nshown são as partes que a pessoa vê (access ou, sem conexão, BASIC_ACCESS)
+  activate Pages
+  Pages -> Topicos : visibleTopics(access)
+  Topicos --> Pages : HelpTopic[]
+  loop para cada tópico visível, na ordem das partes em HELP_PROFILES
+    Pages -> Topicos : relatedTopics(topic, access)
+    Topicos --> Pages : HelpTopic[]
+    note right of Pages : título, resumo, passo a passo numerado, destaque e "Veja também"
+  end
+  Pages -> Pages : pdfPage(title, subtitle, body, date)
+  Pages --> Pdf : string
+  deactivate Pages
+  Pdf -> Export : sharePdf(html(), fileName)
+  activate Export
+  note right of Export : Sharing.isAvailableAsync() (expo-sharing); Print.printToFileAsync({ html, width: 595, height: 842 })\n(expo-print, página A4, arquivo no cache com um nome aleatório); file.move(new File(Paths.cache, fileName))\npara o nome que a pessoa vê; Sharing.shareAsync(file.uri, { mimeType: 'application/pdf' }).\nNo navegador, abre uma janela com a página e a impressão (window.print)
+  alt a janela de compartilhamento abriu
+    Export --> Pdf : true
+    Pdf --> U : janela do aparelho para salvar ou enviar "Manual do SpotMeet.pdf"
+  else sem aplicativo para receber o arquivo, ou o navegador bloqueou a janela
+    Export --> Pdf : false
+    Pdf --> U : "Não foi possível abrir a janela para salvar ou enviar o PDF."
+  else falha ao gerar o arquivo
+    Export --> Pdf : erro
+    Pdf --> U : "Não foi possível gerar o PDF. Tente novamente."
+  end
+  deactivate Export
+  note right of Pdf : durante a geração, o botão mostra o indicador de carregamento e não aceita outro toque (busyRef);\nnada é gravado no servidor e não há auditoria
 end
 @enduml

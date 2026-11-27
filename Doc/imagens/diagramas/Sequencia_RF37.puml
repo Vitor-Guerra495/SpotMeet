@@ -15,6 +15,7 @@ participant ":MeetingsScreen" as Tela
 participant ":MinutesSection" as Ata
 participant ":apiRequest" as Api
 participant ":minutes" as Min
+participant ":meetingTabs" as Abas
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -28,24 +29,43 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
-group Abrir a página "Escrever ata"
-  note over Tela, Ata : o cartão "Ata" do detalhe já carregou a ata com GET /api/meetings/{meetingId}/minutes (RF42)
-  U -> Ata : tocar em "Escrever Ata" (Sem ata) ou "Editar Ata" (Rascunho) no cartão "Ata" da reunião encerrada
+group Abrir a aba "Ata" e a página "Escrever ata"
+  note over Tela, Abas : a reunião fica "Encerrada" no horário de término ou quando o presidente a encerra (RF49)
+  Tela -> Tela : renderTabs(meeting)
+  Tela -> Abas : meetingTabs(meeting.status)
+  Abas --> Tela : MeetingTab[]
+  note right of Abas : ENDED: Detalhes, Presença, Votações e Ata; em andamento: Detalhes, Presença e Votações;\nagendada e cancelada: Detalhes e Presença
+  Tela -> Abas : pendingMinutes(meeting, president)
+  Abas --> Tela : number
+  note right of Abas : president é presidedIds.has(meeting.committeeId);\npara o presidente, 1 sem ata, com rascunho ou com a ata reprovada
+  Tela --> U : abas da reunião, com o número 1 em "Ata"
+  U -> Tela : tocar na aba "Ata"
+  Tela -> Tela : setTab(name)
+  note right of Tela : as abas ficam montadas e só a escolhida aparece; a aba "Ata" já carregou a ata\ncom GET /api/meetings/{meetingId}/minutes (RF42)
+  Ata --> U : aba "Ata": "Sem ata" ("Registre o que foi tratado e decidido. Só você, presidente, escreve a ata.")\ne "Escrever Ata", ou "Rascunho" ("Rascunho salvo em ...") e "Editar Ata"
+  U -> Ata : tocar em "Escrever Ata" (Sem ata) ou "Editar Ata" (Rascunho)
   Ata -> Ata : open("minutes-write")
   Ata -> Tela : openPage(page)
-  note right of Tela : setView('minutes-write'); a folha renderiza MinutesSection com essa página,\ncom o título "Escrever ata"; os campos recebem o texto do rascunho salvo
-  Ata --> U : página "Escrever ata": "Assuntos tratados", "Decisões tomadas", "Observações (opcional)",\n"PRESENTES E AUSENTES" ("Vem da lista de presença. Não dá para editar."),\n"Enviar para Aprovação" e "Salvar Rascunho"
+  note right of Tela : setView('minutes-write'); a folha renderiza MinutesSection com essa página,\ncom o título "Escrever ata"; os campos e a caixa do empate recebem o texto e a regra do rascunho salvo
+  Ata --> U : página "Escrever ata": "Assuntos tratados", "Decisões tomadas", "Observações (opcional)",\n"PRESENTES E AUSENTES" ("Vem da lista de presença. Não dá para editar."),\n"EMPATE NA APROVAÇÃO" com a caixa "Aprovar a ata em caso de empate",\n"Enviar para Aprovação" e "Salvar Rascunho"
+  opt marcar ou desmarcar a regra do empate
+    U -> Ata : tocar em "Aprovar a ata em caso de empate"
+    Ata -> Ata : setTieApproves(!tieApproves)
+    note right of Ata : marcada, o empate aprova a ata; sem marcar, reprova
+  end
 end
 
 group Salvar o rascunho
   U -> Ata : preencher os campos e tocar em "Salvar Rascunho"
   Ata -> Ata : saveDraft()
   alt topics, decisions e notes vazios após trim
-    Ata -> Ata : setError("Escreva algo na ata antes de salvar o rascunho.")
-    Ata --> U : aviso acima dos botões; nenhuma requisição
+    Ata -> Ata : setFieldErrors({ topics: message })
+    Ata -> Ata : setError(message)
+    note right of Ata : message é "Escreva algo na ata antes de salvar o rascunho."
+    Ata --> U : a mensagem abaixo de "Assuntos tratados", com o campo destacado, e acima dos botões,\nno mesmo formato dos erros do envio (RF38); nenhuma requisição
   else algum texto preenchido
   Ata -> Ata : send(path, "PUT", body, "Rascunho salvo", "Só você vê o rascunho até enviar.")
-  note right of Ata : path é /meetings/{meetingId}/minutes; body contém topics, decisions e notes;\no aparelho exige pelo menos um campo com texto e permite rascunho parcial
+  note right of Ata : path é /meetings/{meetingId}/minutes; body contém topics, decisions, notes e tieApproves;\no aparelho exige pelo menos um campo com texto e permite rascunho parcial
   Ata -> Api : apiRequest(token, path, method, body)
   Api -> Filtro : PUT /api/meetings/{meetingId}/minutes (MinutesRequestDTO)
   Filtro -> Ctrl : saveDraft(meetingId, dto, auth)
@@ -72,7 +92,7 @@ group Salvar o rascunho
     Acc --> Svc : String ou null
   end
   alt algum campo preenchido após normalizar
-    note right of Svc : minutes recebe writtenBy = president e updatedAt = now
+    note right of Svc : minutes recebe tieApproves (verdadeiro só quando dto.tieApproves é true),\nwrittenBy = president e updatedAt = now
     Svc -> MinRepo : save(minutes)
     Svc -> Acc : audit(president, "MEETING_MINUTES_DRAFT_SAVED", meeting, "")
     Acc -> AuditRepo : save(new AuditLog(user, action, details))
@@ -85,7 +105,7 @@ group Salvar o rascunho
     Min --> Ata : Minutes
     Ata --> U : aviso "Rascunho salvo" (Só você vê o rascunho até enviar.); a página continua aberta
     Ata -> Tela : refreshDetail()
-    note right of Tela : antes, notifySync("MEETINGS_MUTATED");\nrefreshDetail chama loadDetail e load; o cartão passa a "Rascunho salvo em ..."
+    note right of Tela : antes, notifySync("MEETINGS_MUTATED");\nrefreshDetail chama loadDetail e load; na aba "Ata", o cartão passa a "Rascunho salvo em ..."
   else não é presidente, reunião não encerrada ou cancelada, ata enviada ou aprovada, ou campos vazios
     Svc --> Ctrl : SecurityException ou IllegalStateException
     Ctrl --> Handler : exceção propagada
@@ -97,4 +117,16 @@ group Salvar o rascunho
   end
 end
 note over Svc : As validações são sequenciais: a primeira falha encerra a operação.\nAs chamadas seguintes só ocorrem se as anteriores forem aprovadas.
+
+group Voltar à aba "Ata"
+  U -> Tela : tocar na seta do cabeçalho ("Voltar à reunião") ou no botão voltar do Android
+  Tela -> Tela : back()
+  Tela -> Abas : tabOfPage(view)
+  Abas --> Tela : MeetingTab
+  note right of Abas : as páginas da ata (minutes-*) voltam à aba "Ata"
+  Tela -> Tela : setTab(tab)
+  Tela -> Tela : setView('detail')
+  note right of Tela : tab é o valor devolvido por tabOfPage
+  Tela --> U : aba "Ata", com a situação da ata atualizada
+end
 @enduml

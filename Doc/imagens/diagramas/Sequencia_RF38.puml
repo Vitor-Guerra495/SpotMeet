@@ -15,6 +15,7 @@ participant ":MeetingsScreen" as Tela
 participant ":MinutesSection" as Ata
 participant ":apiRequest" as Api
 participant ":minutes" as Min
+participant ":meetingTabs" as Abas
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -36,10 +37,11 @@ U -> Ata : tocar em "Enviar para Aprovação" na página "Escrever ata"
 Ata -> Ata : submit()
 Ata -> Ata : validate()
 alt "Assuntos tratados" ou "Decisões tomadas" vazio
-  Ata --> U : "Registre os assuntos tratados." ou "Registre as decisões tomadas." abaixo do campo; nada é enviado
+  note right of Ata : validate chama setFieldErrors(errors) e setError com a primeira mensagem
+  Ata --> U : "Registre os assuntos tratados." ou "Registre as decisões tomadas." abaixo do campo vazio\ne a primeira mensagem também acima dos botões, como no rascunho vazio (RF37); nada é enviado
 else campos obrigatórios preenchidos
   Ata -> Ata : send(path, "POST", body, "Ata enviada para aprovação", "As pessoas presentes foram avisadas por e-mail.")
-  note right of Ata : path é /meetings/{meetingId}/minutes/submit; body contém topics, decisions e notes
+  note right of Ata : path é /meetings/{meetingId}/minutes/submit; body contém topics, decisions, notes\ne tieApproves (caixa "Aprovar a ata em caso de empate")
   Ata -> Api : apiRequest(token, path, method, body)
   Api -> Filtro : POST /api/meetings/{meetingId}/minutes/submit (MinutesRequestDTO)
   Filtro -> Ctrl : submit(meetingId, dto, auth)
@@ -64,7 +66,7 @@ else campos obrigatórios preenchidos
   PartRepo --> Svc : List<MeetingParticipant>
   note right of Svc : presentes são os participantes com enteredAt;\nreaders são os presentes menos o presidente
   alt presidente, reunião encerrada, ata inexistente ou em DRAFT, texto completo e readers não vazio
-    note right of Svc : status DRAFT, então não é reenvio (o reenvio da ata REJECTED é o RF41).\nminutes recebe writtenBy = president, status IN_APPROVAL,\nupdatedAt e submittedAt = now e closedAt nulo
+    note right of Svc : status DRAFT, então não é reenvio (o reenvio da ata REJECTED é o RF41).\nminutes recebe writtenBy = president, status IN_APPROVAL,\nupdatedAt e submittedAt = now, closedAt nulo e tieApproves\n(verdadeiro só quando dto.tieApproves é true)
     Svc -> MinRepo : save(minutes)
     Svc -> Txt : mail(meeting, MeetingService.appLink(meeting.getId()))
     Txt --> Svc : MeetingText.Mail
@@ -73,7 +75,8 @@ else campos obrigatórios preenchidos
       Svc -> Mail : sendMinutesForApprovalEmail(reader.getEmail(), reader.getName(), mail, president.getName(), now)
     end
     note right of Mail : e-mail "Ata para aprovar: título da reunião";\nenvio assíncrono, depois do commit
-    Svc -> Acc : audit(president, "MEETING_MINUTES_SUBMITTED", meeting, " | Pessoas avisadas: " + readers.size())
+    Svc -> Acc : audit(president, "MEETING_MINUTES_SUBMITTED", meeting, " | Pessoas avisadas: " + readers.size() + " | Empate: " + rule)
+    note right of Acc : rule é "aprova" quando minutes.isTieApproves() é verdadeiro e "reprova" caso contrário
     Acc -> AuditRepo : save(new AuditLog(user, action, details))
     Svc -> Svc : view(meeting, president)
     note right of Svc : monta o MinutesResponseDTO, como no RF42
@@ -85,8 +88,11 @@ else campos obrigatórios preenchidos
     Ata --> U : aviso "Ata enviada para aprovação" (As pessoas presentes foram avisadas por e-mail.)
     Ata -> Tela : refreshDetail()
     Ata -> Tela : openPage(page)
-    note right of Tela : page é 'card': volta ao detalhe da reunião
-    Tela --> U : cartão "Ata" com "Em aprovação", a contagem e "Acompanhar Aprovação";\nem "Convidados", "Limpar registros" some e aparece\n"A presença não pode mais ser corrigida porque a ata já foi enviada."
+    note right of Tela : page é 'card': setView('detail'), e a aba escolhida continua "Ata"
+    Tela -> Abas : pendingMinutes(meeting, president)
+    Abas --> Tela : number
+    note right of Abas : com o detalhe novo (minutesStatus IN_APPROVAL), 1 para quem ainda precisa responder\n(minutesToAnswer), o presidente incluído quando registrou entrada; 0 para os demais
+    Tela --> U : aba "Ata" com "Em aprovação", a contagem e "Acompanhar Aprovação"; se o presidente registrou entrada,\n"Você registrou entrada, então também responde. Toque em Acompanhar Aprovação." e o número 1 na aba;\nna aba "Presença", em "Convidados", "Limpar registros" some e aparece\n"A presença não pode mais ser corrigida porque a ata já foi enviada."
     note over Tela, Svc : a partir daqui, MeetingAttendanceService.resetAttendance recusa a correção\nda presença (RF33) com 409, porque a ata existe com status diferente de DRAFT
   else não é presidente, reunião não encerrada, ata em aprovação ou aprovada, texto incompleto ou ninguém além do presidente presente
     Svc --> Ctrl : SecurityException ou IllegalStateException

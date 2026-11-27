@@ -15,8 +15,10 @@ node "Computador do servidor\n(mesma rede local)" as Srv {
 }
 
 cloud "Gmail (SMTP)\nsmtp.gmail.com:587" as Mail
+cloud "Google\nwww.googleapis.com" as Google
 
 App --> Api : HTTP e JSON\n(rede local, token JWT)
 Api --> DB : JDBC
 Api --> Mail : SMTP com STARTTLS
+Api --> Google : HTTPS (chaves públicas\ndo login Google)
 @enduml

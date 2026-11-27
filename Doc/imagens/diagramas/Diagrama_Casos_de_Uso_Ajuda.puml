@@ -1,0 +1,35 @@
+@startuml Diagrama_Casos_de_Uso_Ajuda
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Manual de Utilização (Incremento 3)
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC115 [Usuário e Administrador]\nConsultar os tópicos por\nperfil" as UC115 #EAF5EA
+  usecase "UC116 [Usuário e Administrador]\nBuscar um tópico" as UC116 #EAF5EA
+  usecase "UC117 [Usuário e Administrador]\nAbrir um tópico e os\nrelacionados" as UC117 #EAF5EA
+  usecase "UC118 [Usuário e Administrador]\nBaixar o manual em PDF" as UC118 #EAF5EA
+}
+actor "Administrador\ndo sistema" as Admin #FFF1DF
+
+Usuario -[#3B6EA5]- UC115
+UC115 -[#9A5B13]- Admin
+Usuario -[#3B6EA5]- UC116
+UC116 -[#9A5B13]- Admin
+Usuario -[#3B6EA5]- UC117
+UC117 -[#9A5B13]- Admin
+Usuario -[#3B6EA5]- UC118
+UC118 -[#9A5B13]- Admin
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF5EA>[Usuário e Administrador]</back> | Usuário e Administrador do sistema |
+<color:#3B6EA5>Linha azul: Usuário.</color> <color:#9A5B13>Linha marrom: Administrador do sistema.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

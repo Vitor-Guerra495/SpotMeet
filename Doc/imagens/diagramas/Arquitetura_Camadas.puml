@@ -24,6 +24,7 @@ rectangle "API REST (backend)\nJava 21 e Spring Boot" as Api #F6FFF4 {
 
 database "PostgreSQL 18" as DB
 cloud "Servidor SMTP\n(e-mail)" as Mail
+cloud "Google\n(chaves públicas)" as Google
 
 U --> Telas : toques e formulários
 Telas --> Ctx : sessão, tema e biometria
@@ -32,7 +33,8 @@ Filtro --> Ctrl
 Ctrl --> Svc
 Svc --> Repo
 Repo --> DB : SQL (Hibernate)
-Svc --> Mail : códigos de verificação\n(envio assíncrono)
+Svc --> Mail : códigos, convites e avisos\n(envio assíncrono)
+Svc --> Google : HTTPS (validação\ndo login Google)
 Ctrl ..> Model : DTO
 Svc ..> Model : entidades
 @enduml

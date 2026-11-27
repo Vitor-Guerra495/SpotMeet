@@ -33,19 +33,24 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
-U -> Tela : abrir o detalhe de uma reunião em andamento
+U -> Tela : abrir o detalhe de uma reunião em andamento e a aba "Votações"
 note right of Votacoes : cartão "Votações", com "Nenhuma votação aberta nesta reunião."\nquando ainda não há votação; o botão "Abrir Votação" só aparece para o presidente
-U -> Votacoes : tocar em "Abrir Votação" no cartão "Votações"
+U -> Votacoes : tocar em "Abrir Votação" na aba "Votações"
 Votacoes -> Tela : onPage("poll-open")
 note right of Tela : onPage é o método openPage: a folha do detalhe passa à página "Abrir votação"
-Votacoes --> U : página "Abrir votação": selo "Em andamento", "Pergunta", "Descrição (opcional)"\ne "3 pessoas podem votar agora."
-U -> Votacoes : escrever a pergunta (até 150) e a descrição (até 500) e tocar em "Abrir Votação"
+Votacoes --> U : página "Abrir votação": selo "Em andamento", "Pergunta", "Descrição (opcional)",\n"OPÇÕES DA VOTAÇÃO" e "3 pessoas podem votar agora."
+U -> Votacoes : escrever a pergunta (até 150) e a descrição (até 500)
+opt marcar as opções
+  U -> Votacoes : marcar "Votação secreta", "Permitir trocar o voto" ou "Mostrar resultado parcial"
+  note right of Votacoes : marcar "Votação secreta" desmarca e trava "Mostrar resultado parcial";\no aviso diz se o voto é secreto ou nominal e se pode ser trocado
+end
+U -> Votacoes : tocar em "Abrir Votação"
 Votacoes -> Votacoes : openPoll()
 alt pergunta vazia no aplicativo
   Votacoes --> U : "Escreva a pergunta da votação." sob o campo (nada é enviado)
 else pergunta preenchida
   Votacoes -> Votacoes : send(path, body, title, message)
-  note right of Votacoes : body contém question e description (descrição vazia vira null);\nbusyRef impede um segundo envio antes do fim do primeiro
+  note right of Votacoes : body contém question, description (descrição vazia vira null), secret, allowVoteChange\ne showPartialResult (falso na secreta); busyRef impede um segundo envio antes do fim do primeiro
   Votacoes -> Api : apiRequest(token, path, "POST", body)
   Api -> Filtro : POST /api/meetings/{meetingId}/polls (PollRequestDTO)
   alt corpo viola @Valid (pergunta em branco ou acima de 150 caracteres, descrição acima de 500)
@@ -71,12 +76,13 @@ else pergunta preenchida
     Svc -> Meeting : statusAt(now)
     Meeting --> Svc : MeetingStatus
     note right of Svc : só aceita IN_PROGRESS
-    alt presidente e reunião em andamento
+    alt presidente, reunião em andamento e opções válidas
       Svc -> Acc : clean(dto.getQuestion())
       Acc --> Svc : String question
+      note right of Svc : a votação secreta com resultado parcial é recusada:\n"A votação secreta não mostra o resultado parcial."
       Svc -> Acc : clean(dto.getDescription())
       Acc --> Svc : String
-      note right of Svc : poll é a nova MeetingPoll com a reunião, a pergunta, a descrição,\nopenedBy = president e openedAt atual; closedAt e closedBy ficam nulos
+      note right of Svc : poll é a nova MeetingPoll com a reunião, a pergunta, a descrição,\nopenedBy = president, openedAt atual e as opções secret, allowVoteChange\ne showPartialResult; closedAt e closedBy ficam nulos
       Svc -> PollRepo : save(poll)
       PollRepo --> Svc : MeetingPoll
       Svc -> Acc : audit(president, "MEETING_POLL_OPENED", meeting, " | Votação ID: " + poll.getId())
@@ -101,14 +107,14 @@ else pergunta preenchida
       Api --> Votacoes : ApiResult (ok verdadeiro, data)
       Votacoes -> Util : readPolls(result.data)
       Util --> Votacoes : Poll[]
-      Votacoes -> Avisos : showAlert("Votação aberta", "As pessoas que registraram entrada já podem votar.")
+      Votacoes -> Avisos : showAlert("Votação aberta", "As pessoas presentes na reunião já podem votar.")
       note right of Votacoes : notifySync("MEETINGS_MUTATED") avisa as outras telas
       Votacoes -> Tela : onChanged()
       note right of Tela : onChanged é o método refreshDetail: recarrega o detalhe e a lista de reuniões
       Votacoes -> Tela : onPage(page)
       note right of Tela : page é poll-{id} da última votação da lista, a recém-aberta
       Votacoes --> U : página "Votação" com o selo "Aberta"
-    else não é presidente ou a reunião não está em andamento
+    else não é presidente, a reunião não está em andamento ou a secreta veio com resultado parcial
       Svc --> Ctrl : SecurityException ou IllegalStateException
       Ctrl --> Handler : exceção propagada
       Handler --> Api : 403 ou 409 {message}

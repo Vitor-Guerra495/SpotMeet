@@ -13,6 +13,7 @@ actor "Usuário\n(presidente da comissão)" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":MeetingsScreen" as Tela
 participant ":MeetingForm" as Form
+participant ":confirmation" as Conf
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -27,12 +28,26 @@ participant ":EmailService" as Mail
 participant ":GlobalExceptionHandler" as Handler
 end box
 
-U -> Tela : abrir a reunião agendada ou em andamento e tocar em "Editar reunião"
-note right of Tela : o botão só fica ativo depois que o detalhe carregou os participantes
+U -> Tela : abrir a reunião agendada ou em andamento e tocar em "Editar reunião", na aba "Detalhes"
+note right of Tela : primeiro dos botões do presidente, antes de "Encerrar reunião" (só em andamento, RF49)\ne de "Cancelar reunião"; só fica ativo depois que o detalhe carregou os participantes
 Tela -> Form : abrir o modal "Editar reunião" com os dados atuais
 note over Form : frequência travada; avisos "Só esta reunião será alterada" (série)\ne "As alterações valem a partir de agora" (em andamento)
 U -> Form : alterar os campos e tocar em "Salvar alterações"
 Form -> Form : submit()
+note right of Form : confere o título, o início no futuro, o término depois do início e o link;\ncom erro, mostra a mensagem no campo e não envia nada
+opt término em outro dia, sem dia inteiro
+  Form -> Conf : requestConfirmation(request)
+  note right of Conf : request tem o título "Conferir o horário", as duas datas e a duração, como em "A reunião começa\nquarta, 25 de novembro, às 15:02, e termina quinta, 26 de novembro, às 14:09 (23 h 07 min). Salvar assim?",\ne os botões "Corrigir" e "Salvar"
+  Conf --> U : confirmação "Conferir o horário"
+  break tocar em "Corrigir"
+    U -> Conf : tocar em "Corrigir"
+    Conf --> Form : fecha a confirmação; o formulário continua preenchido e nada é enviado
+  end
+  U -> Conf : tocar em "Salvar"
+  Conf -> Form : callback onConfirm
+end
+Form -> Form : send(values, committeeId, members)
+note right of Form : no dia inteiro e com o término no mesmo dia, submit chama send direto, sem a confirmação
 Form -> Tela : onSubmit(payload)
 note right of Form : payload representa o objeto MeetingPayload do callback onSubmit
 note over Tela : um anexo novo é enviado antes, como no RF25
@@ -109,10 +124,13 @@ else corpo válido
     Acc --> Svc : MeetingResponseDTO
     Svc --> Ctrl : MeetingResponseDTO
     Ctrl --> Tela : 200 MeetingResponseDTO
-    Tela --> U : aviso "Reunião atualizada. Os convidados recebem um e-mail com o que mudou." e abre o detalhe
+    Tela --> U : aviso "Reunião atualizada. Os convidados recebem um e-mail com o que mudou."
+    Tela -> Tela : openDetail(meeting)
+    note right of Tela : meeting é a reunião lida da resposta (readMeeting); o formulário fecha\ne o detalhe abre na aba "Detalhes"
     Tela -> Tela : load()
     note right of Tela : notifica a sincronização de reuniões e recarrega a lista
   end
   deactivate Svc
 end
+note over U : requestConfirmation é do módulo utils/confirmation; o ConfirmationHost do formulário\napresenta o pedido e executa o callback onConfirm após a confirmação.
 @enduml

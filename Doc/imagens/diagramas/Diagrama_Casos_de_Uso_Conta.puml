@@ -1,0 +1,122 @@
+@startuml Diagrama_Casos_de_Uso_Conta
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Cadastro de Usuário
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 30
+
+actor "Visitante" as Visitante #F0EAF7
+actor "Usuário" as Usuario #EAF2FA
+actor "Administrador\ndo sistema" as Admin #FFF1DF
+rectangle "SpotMeet" as Box0 {
+  usecase "UC01 [Visitante]\nCadastrar conta" as UC01 #F0EAF7
+  usecase "UC02 [Visitante]\nConfirmar o e-mail com o\ncódigo" as UC02 #F0EAF7
+  usecase "UC03 [Visitante]\nReenviar o código de\nconfirmação" as UC03 #F0EAF7
+  usecase "UC04 [Visitante]\nAutenticar com e-mail e senha" as UC04 #F0EAF7
+  usecase "UC05 [Visitante]\nAutenticar com Google" as UC05 #F0EAF7
+  usecase "UC06 [Usuário e Administrador]\nEntrar por biometria ao\nreabrir o aplicativo" as UC06 #EAF5EA
+  usecase "UC07 [Usuário]\nSolicitar acesso a uma\norganização pela chave" as UC07 #EAF2FA
+  usecase "UC08 [Usuário]\nConsultar os convites de\norganização recebidos" as UC08 #EAF2FA
+  usecase "UC09 [Usuário]\nResponder a um convite de\norganização" as UC09 #EAF2FA
+  usecase "UC10 [Usuário]\nConsultar as solicitações de\nacesso pendentes" as UC10 #EAF2FA
+  usecase "UC11 [Usuário]\nAprovar uma solicitação de\nacesso" as UC11 #EAF2FA
+  usecase "UC12 [Usuário]\nRejeitar uma solicitação de\nacesso" as UC12 #EAF2FA
+  usecase "UC13 [Usuário]\nConvidar uma pessoa para a\norganização" as UC13 #EAF2FA
+  usecase "UC14 [Usuário]\nConsultar os membros da\norganização" as UC14 #EAF2FA
+  usecase "UC15 [Usuário]\nPromover um membro" as UC15 #EAF2FA
+  usecase "UC16 [Usuário]\nRebaixar um membro" as UC16 #EAF2FA
+  usecase "UC17 [Usuário]\nRemover um membro da\norganização" as UC17 #EAF2FA
+  usecase "UC18 [Usuário]\nTransferir a liderança da\norganização" as UC18 #EAF2FA
+  label " " as Pin0
+  label " " as Pin1
+  label " " as Pin2
+  label " " as Pin3
+  label " " as Pin4
+  label " " as Pin5
+  label " " as Pin6
+  label " " as Pin7
+  label " " as Pin8
+  label " " as Pin9
+  label " " as Pin10
+  label " " as Pin11
+  label " " as Pin12
+  label " " as Pin13
+  label " " as Pin14
+  label " " as Pin15
+  label " " as Pin16
+  label " " as Pin17
+  label " " as Pin18
+}
+
+Visitante <|- Admin
+Visitante <|- Usuario
+Visitante -[#6B4E9B]- UC01
+Visitante -[#6B4E9B]- UC02
+Visitante -[#6B4E9B]- UC03
+Visitante -[#6B4E9B]- UC04
+Visitante -[#6B4E9B]- UC05
+Usuario -[#3B6EA5]- UC06
+Admin -[#9A5B13]- UC06
+Usuario -[#3B6EA5]- UC07
+Usuario -[#3B6EA5]- UC08
+Usuario -[#3B6EA5]- UC09
+Usuario -[#3B6EA5]- UC10
+Usuario -[#3B6EA5]- UC11
+Usuario -[#3B6EA5]- UC12
+Usuario -[#3B6EA5]- UC13
+Usuario -[#3B6EA5]- UC14
+Usuario -[#3B6EA5]- UC15
+Usuario -[#3B6EA5]- UC16
+Usuario -[#3B6EA5]- UC17
+Usuario -[#3B6EA5]- UC18
+UC01 -[hidden]- Pin0
+UC01 -[hidden]- Pin1
+UC02 -[hidden]- Pin1
+UC02 -[hidden]- Pin2
+UC03 -[hidden]- Pin2
+UC03 -[hidden]- Pin3
+UC04 -[hidden]- Pin3
+UC04 -[hidden]- Pin4
+UC05 -[hidden]- Pin4
+UC05 -[hidden]- Pin5
+UC06 -[hidden]- Pin5
+UC06 -[hidden]- Pin6
+UC07 -[hidden]- Pin6
+UC07 -[hidden]- Pin7
+UC08 -[hidden]- Pin7
+UC08 -[hidden]- Pin8
+UC09 -[hidden]- Pin8
+UC09 -[hidden]- Pin9
+UC10 -[hidden]- Pin9
+UC10 -[hidden]- Pin10
+UC11 -[hidden]- Pin10
+UC11 -[hidden]- Pin11
+UC12 -[hidden]- Pin11
+UC12 -[hidden]- Pin12
+UC13 -[hidden]- Pin12
+UC13 -[hidden]- Pin13
+UC14 -[hidden]- Pin13
+UC14 -[hidden]- Pin14
+UC15 -[hidden]- Pin14
+UC15 -[hidden]- Pin15
+UC16 -[hidden]- Pin15
+UC16 -[hidden]- Pin16
+UC17 -[hidden]- Pin16
+UC17 -[hidden]- Pin17
+UC18 -[hidden]- Pin17
+UC18 -[hidden]- Pin18
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#F0EAF7>[Visitante]</back> | Visitante |
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+| <back:#EAF5EA>[Usuário e Administrador]</back> | Usuário e Administrador do sistema |
+<color:#6B4E9B>Linha roxa: Visitante.</color> <color:#3B6EA5>Linha azul: Usuário.</color> <color:#9A5B13>Linha marrom: Administrador do sistema.</color>
+Seta de ponta vazada: herança. O Usuário e o Administrador do sistema
+são Visitantes que entraram e também fazem o que o Visitante faz.
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

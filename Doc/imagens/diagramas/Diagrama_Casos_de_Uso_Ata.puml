@@ -1,0 +1,42 @@
+@startuml Diagrama_Casos_de_Uso_Ata
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Ata de Reunião (Incremento 3)
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC90 [Usuário]\nEscrever a ata da reunião" as UC90 #EAF2FA
+  usecase "UC91 [Usuário]\nEditar o rascunho da ata" as UC91 #EAF2FA
+  usecase "UC92 [Usuário]\nEnviar a ata para aprovação" as UC92 #EAF2FA
+  usecase "UC93 [Usuário]\nAprovar a ata" as UC93 #EAF2FA
+  usecase "UC94 [Usuário]\nReprovar a ata com motivo" as UC94 #EAF2FA
+  usecase "UC95 [Usuário]\nAcompanhar as respostas da ata" as UC95 #EAF2FA
+  usecase "UC96 [Usuário]\nEncerrar a aprovação da ata" as UC96 #EAF2FA
+  usecase "UC97 [Usuário]\nCorrigir e reenviar a ata\nreprovada" as UC97 #EAF2FA
+  usecase "UC98 [Usuário]\nConsultar a ata da reunião" as UC98 #EAF2FA
+  usecase "UC99 [Usuário]\nConsultar as atas para\nresponder" as UC99 #EAF2FA
+}
+
+Usuario -[#3B6EA5]- UC90
+Usuario -[#3B6EA5]- UC91
+Usuario -[#3B6EA5]- UC92
+Usuario -[#3B6EA5]- UC93
+Usuario -[#3B6EA5]- UC94
+Usuario -[#3B6EA5]- UC95
+Usuario -[#3B6EA5]- UC96
+Usuario -[#3B6EA5]- UC97
+Usuario -[#3B6EA5]- UC98
+Usuario -[#3B6EA5]- UC99
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+<color:#3B6EA5>Linha azul: Usuário.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

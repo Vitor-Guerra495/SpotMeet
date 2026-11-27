@@ -28,7 +28,8 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
-U -> Tela : tocar em "Limpar registros" na linha de uma pessoa em "Convidados"
+U -> Tela : tocar em "Limpar registros" na linha de uma pessoa em "Convidados", na aba "Presença"
+note right of Tela : o botão some depois que a ata é enviada; na reunião encerrada, a lista avisa\n"Você pode corrigir a presença até enviar a ata."
 Tela -> Tela : resetPerson(meeting, person)
 Tela --> U : confirmação "Limpar registros" (Apagar a entrada e a saída de <nome>?)
 U -> Tela : confirmar com "Limpar"

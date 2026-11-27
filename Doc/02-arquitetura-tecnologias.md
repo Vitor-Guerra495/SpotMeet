@@ -11,14 +11,14 @@ O aplicativo é desenvolvido para **Android e iOS** com uma única base de códi
 Responsabilidades:
 
 - exibir as telas e os componentes da interface no tema claro ou escuro, com a preferência salva no perfil;
-- cadastro, login com e-mail e senha, login com Google (APK Android) e bloqueio biométrico opcional;
+- cadastro, login com e-mail e senha, login com Google (APK Android), alteração de dados do perfil, senha, e-mail, exclusão da própria conta e bloqueio biométrico opcional;
 - consultar e gerenciar organizações e comissões;
-- agendar, editar, repetir e cancelar reuniões, anexar a pauta e responder aos convites;
+- agendar, editar, repetir, encerrar e cancelar reuniões, anexar a pauta e responder aos convites;
 - registrar entrada e saída nas reuniões e consultar a lista de presença;
 - escrever e enviar a ata da reunião, e aprovar ou reprovar a ata das reuniões em que registrou entrada;
-- abrir votações durante a reunião, votar e consultar o resultado;
+- abrir votações durante a reunião, votar, consultar o resultado e exportar as votações em PDF;
 - consultar o relatório individual de participação nas reuniões;
-- consultar o manual de uso (Ajuda) dentro do aplicativo;
+- consultar o manual de uso (Ajuda) dentro do aplicativo e baixá-lo em PDF;
 - abrir a reunião a partir do botão "Abrir no SpotMeet" dos e-mails;
 - comunicar-se com o servidor por meio da API REST.
 
@@ -91,7 +91,7 @@ No login com Google, o aplicativo obtém o token de identidade diretamente do Go
 ### 3.1. Aplicativo Mobile
 
 - **React Native** 0.88.1, com React 19.3.0
-- **Expo SDK 58** (pacote `expo` ~58.0.21)
+- **Expo SDK 58** (pacote `expo` ~58.1.0)
 - **TypeScript** 6.0
 - **React Navigation** 7
 
@@ -109,7 +109,8 @@ Principais bibliotecas usadas pelo aplicativo:
 | `react-hook-form` | Formulários e validação dos campos |
 | `@react-native-community/datetimepicker` | Seletores de data e de hora do próprio celular |
 | `expo-document-picker` | Escolha do arquivo anexado à pauta |
-| `expo-file-system` e `expo-sharing` | Download do anexo e abertura com outro aplicativo do celular |
+| `expo-file-system` e `expo-sharing` | Download do anexo e abertura com outro aplicativo do celular; envio dos PDFs |
+| `expo-print` | Geração do PDF das votações da reunião e do manual (Ajuda) |
 | `expo-image-picker` e `expo-image-manipulator` | Foto de perfil pela câmera ou galeria, recortada e reduzida antes do envio |
 | `expo-local-authentication` | Bloqueio biométrico (digital ou rosto, com o PIN do aparelho como alternativa no desbloqueio) |
 | `expo-secure-store` | Guarda a sessão de forma protegida quando o bloqueio biométrico está habilitado |
@@ -183,7 +184,7 @@ O botão "Abrir no SpotMeet" dos e-mails aponta para uma página do servidor (`/
 | Aplicativo | React | 19.3.0 |
 | Aplicativo | TypeScript | 6.0 |
 | Aplicativo | React Navigation | 7 |
-| Aplicativo | Versão do SpotMeet | 1.2.0 |
+| Aplicativo | Versão do SpotMeet | 1.4.5 |
 | Ambiente | Node.js | 22.13 ou superior |
 | Ambiente | Android | 7.0 (API 24) ou superior |
 | Ambiente | iOS | 16.4 ou superior |

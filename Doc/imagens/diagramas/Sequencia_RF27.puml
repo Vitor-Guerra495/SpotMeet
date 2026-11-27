@@ -25,9 +25,14 @@ participant ":EmailService" as Mail
 participant ":GlobalExceptionHandler" as Handler
 end box
 
-U -> Tela : abrir a reunião agendada ou em andamento e tocar em "Cancelar reunião"
-Tela --> U : tela "Cancelar reunião" (aviso de série, campo "Motivo (opcional)")
+U -> Tela : abrir a reunião agendada ou em andamento e tocar em "Cancelar reunião", na aba "Detalhes"
+note right of Tela : último dos botões do presidente, depois de "Editar reunião" e,\nna reunião em andamento, de "Encerrar reunião" (RF49)
+Tela --> U : página "Cancelar reunião" (aviso de série, campo "Motivo (opcional)")
+break tocar em "Manter reunião", na seta "Voltar à reunião" ou no botão voltar do Android
+  Tela --> U : volta à aba "Detalhes", sem enviar nada
+end
 U -> Tela : informar o motivo e tocar em "Cancelar reunião"
+Tela -> Tela : cancelMeeting(meeting)
 Tela -> Filtro : POST /api/meetings/{meetingId}/cancel (MeetingCancelDTO)
 alt corpo inválido (motivo acima de 300 caracteres)
   note over Ctrl, Handler : @Valid no Spring MVC recusa antes de chamar o controller.
@@ -58,7 +63,7 @@ alt presidente e reunião não cancelada nem encerrada
   Acc --> Svc : MeetingResponseDTO
   Svc --> Ctrl : MeetingResponseDTO
   Ctrl --> Tela : 200 MeetingResponseDTO
-  Tela --> U : aviso "Reunião cancelada. Os convidados recebem um e-mail." e detalhe com a situação "Cancelada" e o motivo
+  Tela --> U : aviso "Reunião cancelada. Os convidados recebem um e-mail." e a aba "Detalhes" com a situação "Cancelada"\ne o motivo; a reunião passa a ter só as abas "Detalhes" e "Presença"
   Tela -> Tela : load()
   note right of Tela : notifica a sincronização de reuniões e recarrega a lista
 else não é presidente, ou a reunião já foi cancelada ou encerrada

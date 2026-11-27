@@ -1,7 +1,7 @@
 @startuml Diagrama_Classes_API_Reunioes
 !pragma layout smetana
 title
-SpotMeet - Classes da API: Reuniões e presença (RF25 a RF35)
+SpotMeet - Classes da API: Reuniões e presença (RF25 a RF35 e RF49)
 end title
 hide circle
 skinparam classAttributeIconSize 0
@@ -16,6 +16,7 @@ class MeetingController <<controller>> {
   +countPendingInvitations(auth: Authentication): ResponseEntity<Map<String, Long>>
   +getMeeting(meetingId: Long, auth: Authentication): ResponseEntity<MeetingResponseDTO>
   +updateMeeting(meetingId: Long, dto: MeetingRequestDTO, auth: Authentication): ResponseEntity<MeetingResponseDTO>
+  +endMeeting(meetingId: Long, auth: Authentication): ResponseEntity<MeetingResponseDTO>
   +cancelMeeting(meetingId: Long, body: MeetingCancelDTO, auth: Authentication): ResponseEntity<MeetingResponseDTO>
 }
 class MeetingInvitationController <<controller>> {
@@ -49,6 +50,7 @@ class MeetingService <<service>> {
   +countPendingInvitations(email: String): long
   +getMeeting(meetingId: Long, email: String): MeetingResponseDTO
   +updateMeeting(meetingId: Long, email: String, dto: MeetingRequestDTO): MeetingResponseDTO
+  +endMeeting(meetingId: Long, email: String): MeetingResponseDTO
   +cancelMeeting(meetingId: Long, email: String): MeetingResponseDTO
   +cancelMeeting(meetingId: Long, email: String, reason: String): MeetingResponseDTO
 }
@@ -75,6 +77,7 @@ class MeetingAccess <<service>> {
   +findCommittee(committeeId: Long): Committee
   +findMeeting(meetingId: Long): Meeting
   +activeMembership(user: User, committee: Committee): Optional<CommitteeMember>
+  +canView(user: User, committee: Committee): boolean
   +requireViewer(user: User, committee: Committee): void
   +requireActiveMember(user: User, committee: Committee): void
   +president(committee: Committee): Optional<User>
@@ -84,57 +87,81 @@ class MeetingAccess <<service>> {
   +audit(user: User, action: String, meeting: Meeting, extra: String): void
   +detail(meeting: Meeting, viewer: User, now: LocalDateTime): MeetingResponseDTO
   +summaries(meetings: List<Meeting>, viewer: User, now: LocalDateTime): List<MeetingResponseDTO>
+  +closeOpenExits(meeting: Meeting, president: User, now: LocalDateTime): int
   +invalidateList(meeting: Meeting): void
 }
+class CommitteeService <<service>> {
+  +requireOrganizationLeader(executor: User, organizationId: Long): void
+}
 class EmailService <<service>> {
-
+  +sendMeetingInvitationEmail(recipient: String, name: String, meeting: MeetingText.Mail, invitedBy: String): void
+  +sendMeetingChangedEmail(recipient: String, name: String, meeting: MeetingText.Mail, changedBy: String, changes: List<String[]>): void
+  +sendMeetingCanceledEmail(recipient: String, name: String, meeting: MeetingText.Mail, canceledBy: String, reason: String): void
+  +sendInvitationDeclinedEmail(recipient: String, name: String, meeting: MeetingText.Mail, declinedBy: String, reason: String): void
 }
 interface AuditLogRepository <<repository>> {
-
+  -- herdados de JpaRepository --
+  +save(entity: AuditLog): AuditLog
 }
 interface CommitteeMemberRepository <<repository>> {
-
+  +findByUserIdAndCommitteeId(userId: Long, committeeId: Long): Optional<CommitteeMember>
+  +findByCommitteeIdAndStatus(committeeId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
+  +findByCommitteeIdAndRole(committeeId: Long, role: CommitteeRole): List<CommitteeMember>
+  +findByUserIdAndStatus(userId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
 }
 interface CommitteeRepository <<repository>> {
-
+  +findByOrganizationId(organizationId: Long): List<Committee>
+  -- herdados de JpaRepository --
+  +findById(id: Long): Optional<Committee>
 }
 interface MeetingFileRepository <<repository>> {
   +deleteUnusedBefore(before: LocalDateTime): int
+  -- herdados de JpaRepository --
+  +delete(entity: MeetingFile): void
+  +findById(id: Long): Optional<MeetingFile>
+  +save(entity: MeetingFile): MeetingFile
 }
 interface MeetingMinutesRepository <<repository>> {
   +findByMeetingId(meetingId: Long): Optional<MeetingMinutes>
   +findByMeetingIdIn(meetingIds: Collection<Long>): List<MeetingMinutes>
-  +findForUpdate(meetingId: Long): Optional<MeetingMinutes>
 }
 interface MeetingParticipantRepository <<repository>> {
   +findByMeetingIdOrderByUserNameAsc(meetingId: Long): List<MeetingParticipant>
   +findByMeetingIdIn(meetingIds: Collection<Long>): List<MeetingParticipant>
   +findByMeetingIdAndUserId(meetingId: Long, userId: Long): Optional<MeetingParticipant>
+  +findByUserIdAndMeetingStartsAtAfter(userId: Long, time: LocalDateTime): List<MeetingParticipant>
   +findForUpdate(meetingId: Long, userId: Long): Optional<MeetingParticipant>
   +findActiveByUser(userId: Long, status: CommitteeMembershipStatus): List<MeetingParticipant>
   +findEnteredByUser(userId: Long): List<MeetingParticipant>
   +countPending(userId: Long, pending: MeetingParticipant.InvitationResponse, now: LocalDateTime, status: CommitteeMembershipStatus): long
+  -- herdados de JpaRepository --
+  +deleteAll(entities: Iterable<MeetingParticipant>): void
+  +save(entity: MeetingParticipant): MeetingParticipant
+  +saveAll(entities: Iterable<MeetingParticipant>): List<MeetingParticipant>
 }
 interface MeetingRepository <<repository>> {
   +findByCommitteeIdOrderByStartsAtDesc(committeeId: Long): List<Meeting>
   +findBySeriesIdOrderByStartsAtAsc(seriesId: Long): List<Meeting>
   +existsByAttachmentId(fileId: Long): boolean
+  +existsByCommitteeIdAndTitleIgnoreCaseAndStartsAtAndEndsAtAndCanceledAtIsNull(committeeId: Long, title: String, startsAt: LocalDateTime, endsAt: LocalDateTime): boolean
+  -- herdados de JpaRepository --
+  +findById(id: Long): Optional<Meeting>
+  +save(entity: Meeting): Meeting
 }
 interface MeetingSeriesRepository <<repository>> {
   +findByFinishedFalse(): List<MeetingSeries>
   +existsByAttachmentId(fileId: Long): boolean
+  -- herdados de JpaRepository --
+  +save(entity: MeetingSeries): MeetingSeries
 }
 interface MinutesResponseRepository <<repository>> {
-  +findByMinutesIdOrderByRespondedAtAsc(minutesId: Long): List<MinutesResponse>
   +findByMinutesIdInAndUserId(minutesIds: Collection<Long>, userId: Long): List<MinutesResponse>
-  +existsByMinutesIdAndUserId(minutesId: Long, userId: Long): boolean
-  +deleteByMinutesId(minutesId: Long): void
 }
 interface OrganizationMemberRepository <<repository>> {
-
+  +findByUserId(userId: Long): List<OrganizationMember>
 }
 interface UserRepository <<repository>> {
-
+  +findByEmail(email: String): Optional<User>
 }
 AttendanceListController --> AttendanceListService
 AttendanceListService --> MeetingAccess
@@ -143,6 +170,7 @@ AttendanceListService --> MeetingRepository
 MeetingAccess --> AuditLogRepository
 MeetingAccess --> CommitteeMemberRepository
 MeetingAccess --> CommitteeRepository
+MeetingAccess --> CommitteeService
 MeetingAccess --> MeetingMinutesRepository
 MeetingAccess --> MeetingParticipantRepository
 MeetingAccess --> MeetingRepository
@@ -177,7 +205,8 @@ MeetingAttendanceController -[hidden]down-> MeetingLinkController
 MeetingService -[hidden]down-> AttendanceListService
 MeetingInvitationService -[hidden]down-> MeetingFileService
 MeetingAttendanceService -[hidden]down-> MeetingAccess
-AttendanceListService -[hidden]down-> EmailService
+AttendanceListService -[hidden]down-> CommitteeService
+MeetingFileService -[hidden]down-> EmailService
 AuditLogRepository -[hidden]down-> MeetingFileRepository
 CommitteeMemberRepository -[hidden]down-> MeetingMinutesRepository
 CommitteeRepository -[hidden]down-> MeetingParticipantRepository

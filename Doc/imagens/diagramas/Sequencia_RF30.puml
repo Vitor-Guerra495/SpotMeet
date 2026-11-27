@@ -29,12 +29,13 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
-note over Acoes : cartão "Seu convite"; numa série, "Sua resposta vale só para esta data";\nos convites sem resposta também estão em "Convites para responder" (RF28)
-U -> Acoes : abrir o detalhe da reunião e tocar em "Aceitar", ou em "Recusar"
+note over Acoes : cartão "Seu convite", na aba "Detalhes", só com a reunião agendada ou em andamento;\nnuma série, "Sua resposta vale só para esta data"; os convites sem resposta também estão em\n"Convites para responder" (RF28)
+U -> Acoes : abrir o detalhe da reunião, na aba "Detalhes", e tocar em "Aceitar", ou em "Recusar"
 alt aceitar
   Acoes -> Tela : onAccept()
 else recusar
   Acoes --> U : campo "Motivo (opcional)" na largura do cartão, com o contador "n/200";\nao abrir o teclado, a folha rola até o campo
+  note right of Acoes : "Voltar" desiste da recusa, sem enviar nada
   U -> Acoes : informar o motivo e tocar em "Confirmar recusa"
   Acoes -> Tela : onDecline(comment)
 end

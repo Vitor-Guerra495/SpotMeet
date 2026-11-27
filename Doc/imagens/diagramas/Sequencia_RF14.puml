@@ -1,7 +1,7 @@
 @startuml Sequencia_RF14
 !pragma layout smetana
 title
-SpotMeet - Sequência do RF14 (Alterar Senha)
+SpotMeet - Sequência do RF14 (Alterar Senha): troca com a senha atual
 end title
 hide footbox
 skinparam sequenceMessageAlign left
@@ -9,8 +9,10 @@ skinparam responseMessageBelowArrow true
 autonumber "<b>0"
 
 actor "Usuário" as U
+actor "Administrador\ndo sistema" as A
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":SettingsScreen" as Tela
+participant ":AdminControlsScreen" as AdmTela
 participant ":AuthContext" as Auth
 participant ":BiometricContext" as Bio
 end box
@@ -28,6 +30,7 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : details representa simbolicamente o parâmetro textual de AuditLog,\ncom o e-mail do próprio usuário; não é uma variável local.
 
+group Usuário: página "Segurança" de "Ajustes"
 U -> Tela : na aba "Ajustes", tocar em "Segurança" no menu, preencher\n"Senha atual", "Nova senha" e "Confirmar nova senha"\ne tocar em "Alterar Senha"
 alt campo vazio, nova senha fora de PASSWORD_REGEX,\nconfirmação diferente ou nova igual à atual
   Tela --> U : exibe a mensagem sob o campo, sem enviar a requisição
@@ -94,5 +97,34 @@ else campos válidos no aplicativo
   deactivate Svc
   deactivate Ctrl
 end
-note over Tela, Filtro : O administrador faz a mesma troca na aba "Controles" (AdminControlsScreen),\nbotão "Alterar senha", com o mesmo PUT /api/users/me/password e sem código por e-mail.
+end
+
+group Administrador do sistema: cartão "Senha de acesso" da aba "Controles"
+  A -> AdmTela : tocar em "Alterar senha", preencher "Senha atual", "Nova senha"\ne "Confirmar nova senha" e tocar em "Alterar senha"
+  alt campo vazio, nova senha fora de PASSWORD_REGEX, confirmação diferente ou nova igual à atual
+    AdmTela --> A : exibe a mensagem sob o campo, sem enviar a requisição
+  else campos válidos no aplicativo
+    AdmTela -> Filtro : PUT /api/users/me/password (ChangePasswordDTO)
+    Filtro -> Ctrl : changeMyPassword(dto, authentication)
+    activate Ctrl
+    Ctrl -> Svc : changePassword(email, dto)
+    note over Svc, Handler : mesmo processamento do grupo anterior: senha atual conferida com o limite de tentativas,\nnovo hash, tokens_valid_after, aviso por e-mail e PASSWORD_CHANGED; o administrador\nnão tem o caminho pelo código por e-mail (a conta administrativa não tem caixa real)
+    Svc --> Ctrl : "Senha alterada com sucesso!" ou exceção
+    alt senha alterada
+      Ctrl --> AdmTela : 200 {success: true, message}
+      AdmTela -> Auth : signOut()
+      Auth --> AdmTela : Promise<void>
+      note right of AdmTela : sem keepForPasswordChange: a sessão guardada pela biometria\né removida no signOut e o próximo login exibe o convite (RF36)
+      AdmTela --> A : volta ao login e exibe "Senha alterada: Entre novamente com a nova senha."
+    else senha atual incorreta ou nova igual à atual
+      Ctrl --> AdmTela : 400 {success: false, message}
+      AdmTela --> A : exibe a mensagem do servidor na folha
+    else décima falha em 15 minutos
+      Handler --> AdmTela : 429 {success: false, error: "TOO_MANY_ATTEMPTS", message, retryAfterSeconds}
+      AdmTela --> A : exibe a mensagem do servidor na folha
+    end
+    deactivate Ctrl
+  end
+end
+note over Tela, Filtro : Sem a senha atual (conta do Google ou senha esquecida), o Usuário define a senha\ncom o código enviado por e-mail, na figura seguinte.
 @enduml

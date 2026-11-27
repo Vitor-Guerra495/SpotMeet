@@ -12,12 +12,12 @@ O projeto é desenvolvido para **Android e iOS** e usa uma arquitetura cliente-s
 - Organizações e comissões, com pedidos de acesso pela chave ou pela lista de organizações, convites e aprovação pelo administrador do sistema.
 - Agendamento de reuniões com data e hora pelo seletor do celular, dia inteiro, vários dias, repetição (diária, semanal, mensal, anual, dias úteis ou personalizada), modalidade presencial, online ou híbrida e anexo da pauta.
 - Convites com aceite ou recusa, aviso dos convites sem resposta na aba Reuniões, recusas avisadas ao presidente no aplicativo e por e-mail e e-mails de convite, alteração e cancelamento.
-- Registro de entrada e saída e lista de presença.
-- Ata da reunião escrita pelo presidente, com aprovação ou reprovação pelos presentes e e-mails do resultado.
-- Votação durante a reunião (Sim, Não ou Abstenção), com contagem ao vivo para o presidente e resultado nominal.
-- Relatório individual com as reuniões em que o usuário registrou entrada, por período e comissão.
-- Manual de utilização dentro do aplicativo (Ajustes, Ajuda), com busca por tópico.
-- Configurações do usuário em menu: perfil com foto, nome, e-mail e tema claro ou escuro, troca de senha, bloqueio biométrico e status de presença.
+- Registro de entrada e saída, lista de presença e encerramento da reunião pelo presidente.
+- Ata da reunião escrita pelo presidente, com escolha da regra em caso de empate, aprovação ou reprovação pelos presentes (inclusive o presidente), consulta às versões reprovadas e e-mails do resultado.
+- Votação durante a reunião (Sim, Não ou Abstenção), nominal ou secreta, com as opções de trocar o voto e de mostrar o resultado parcial; na nominal, o presidente acompanha a contagem ao vivo; exportação das votações da reunião em PDF.
+- Relatório individual com as organizações e comissões de que o usuário participa e as reuniões em que registrou entrada, por período, organização e comissão, com acesso a cada reunião.
+- Manual de utilização dentro do aplicativo (Ajustes, Ajuda), organizado por perfil, com busca por tópico, seção de problemas e soluções e opção de baixar o manual em PDF.
+- Configurações do usuário em menu: perfil com foto, nome, e-mail e tema claro ou escuro, troca de senha (pela senha atual ou por código no e-mail), bloqueio biométrico, status de presença e exclusão da própria conta.
 - Informações do sistema para o administrador: aprovação de organizações, monitoramento, relatórios e controles.
 
 ## Tecnologias
@@ -100,12 +100,14 @@ A frase de apoio da tela de login é **Conecte-se com sua equipe em qualquer lug
 | [04 - Design e UI/UX](Doc/04-design.md) | Identidade visual, cores, tipografia, componentes e telas |
 | [05 - Documento de Requisitos dos Incrementos 1 a 3](Doc/05-documento-requisitos.md) | Requisitos funcionais e não funcionais, diagramas de casos de uso, classes, relacional e sequência, dicionários e testes |
 | [06 - Manual de Uso](Doc/06-manual-de-uso.md) | Como usar o aplicativo, por perfil: o mesmo texto da Ajuda do aplicativo |
+| [07 - Catálogo de Softwares e Licenças](Doc/07-catalogo-softwares-licencas.md) | Linguagens, ferramentas, serviços e bibliotecas do servidor e do aplicativo, com versão e licença |
 
 ## Estrutura do Repositório
 
 ```text
 SpotMeet/
 |-- README.md
+|-- LICENSE               # licença MIT
 |-- backend/              # servidor (Java 21 + Spring Boot)
 |-- SpotMeetApp/          # aplicativo (React Native + Expo)
 `-- Doc/
@@ -115,6 +117,7 @@ SpotMeet/
     |-- 04-design.md
     |-- 05-documento-requisitos.md
     |-- 06-manual-de-uso.md
+    |-- 07-catalogo-softwares-licencas.md
     `-- imagens/
         |-- design/       # imagens do Doc/04
         `-- diagramas/    # diagramas do Doc/05 (PNG e fonte PlantUML)
@@ -196,6 +199,29 @@ Algumas funções dependem de código nativo e só funcionam no APK:
 - **Botão "Abrir no SpotMeet" dos e-mails:** abre o aplicativo na reunião. No Expo Go, a reunião pode ser aberta pela aba Reuniões.
 - **Face ID no iPhone:** o Expo Go não tem acesso ao Face ID; o bloqueio biométrico funciona no Android e em builds próprias de iOS.
 
+### 6. Testes automatizados
+
+Para executar as suítes de testes do servidor e do aplicativo:
+
+```bash
+# Servidor (JUnit 5 + Mockito + MockMvc)
+cd backend
+./mvnw test                   # Windows: .\mvnw.cmd test
+
+# Aplicativo (verificação de tipos TypeScript e testes com node:test)
+cd SpotMeetApp
+npx tsc --noEmit
+npm test
+```
+
+### Horário das reuniões
+
+O início e o término das reuniões seguem o relógio do computador que roda o servidor. O aplicativo envia a data e a hora escolhidas no celular sem o fuso horário, e o servidor as compara com a própria hora. Por isso:
+
+- o celular (ou o emulador) e o computador do servidor devem estar no mesmo fuso horário e com a hora certa;
+- mudar a data ou a hora do celular não inicia nem encerra uma reunião;
+- para encerrar antes do término, o presidente usa o botão "Encerrar reunião"; uma reunião de dia inteiro vai até 23:59.
+
 ## Padrões de Desenvolvimento
 
 O código-fonte (classes, funções, variáveis, rotas e banco de dados) e os comentários do código são escritos em inglês. A documentação, a interface do usuário, os e-mails, os nomes de branches e as mensagens de commit são escritos em português.
@@ -205,3 +231,7 @@ As alterações são desenvolvidas em branches específicas e revisadas antes da
 ## Projeto Acadêmico
 
 O SpotMeet é desenvolvido como projeto acadêmico da disciplina Projeto e Desenvolvimento de Sistemas II do IFSP, com documentação e implementação organizadas de forma incremental.
+
+## Licença
+
+O SpotMeet é distribuído sob a licença MIT. O texto completo está no arquivo [LICENSE](LICENSE). As bibliotecas usadas mantêm as próprias licenças, listadas no [Doc/07](Doc/07-catalogo-softwares-licencas.md).

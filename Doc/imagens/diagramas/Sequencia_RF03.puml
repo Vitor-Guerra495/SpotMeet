@@ -85,7 +85,7 @@ end
 
 group Solicitar acesso pela chave
   U -> Tela : tocar em "Solicitar acesso" com a chave digitada na aba "Entrar"
-  note right of Tela : o campo traz o # fixo; validateAccessKey exige de 2 a 50\nletras, números, "_" ou "-" antes de enviar
+  note right of Tela : o campo traz o # fixo; validateAccessKey exige de 2 a 50\nletras, números, "_" ou "-" antes de enviar; usa fetchWithin\n(limite de 30 s; sem resposta, exibe "Sem resposta do servidor.\nConfira se a ação foi feita antes de tentar de novo.")
   Tela -> Filtro : POST /api/access-requests?accessKey=#chave
   Filtro -> MCtrl : requestAccess(body, accessKey, authentication)
   activate MCtrl
@@ -119,6 +119,7 @@ group Solicitar acesso pela chave
       MSvc --> MCtrl : AccessRequestResponseDTO
       MCtrl --> Tela : 201 AccessRequestResponseDTO
       Tela --> U : aviso "Solicitação enviada. Aguarde a aprovação dos responsáveis." e campo limpo
+      note right of Tela : em seguida recarrega ao mesmo tempo minhas organizações e convites\n(Promise.all: GET /api/organizations/mine, GET /api/organization-invitations/mine\ne GET /api/committees/invitations)
     else organização não aprovada ou bloqueada, usuário é dono ou já é membro, ou pedido já pendente
       MSvc --> MCtrl : IllegalStateException
       MCtrl --> Tela : 409 {message}

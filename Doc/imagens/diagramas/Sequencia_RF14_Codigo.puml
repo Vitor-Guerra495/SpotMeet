@@ -1,0 +1,118 @@
+@startuml Sequencia_RF14_Codigo
+!pragma layout smetana
+title
+SpotMeet - Sequência do RF14 (Alterar Senha): definir a senha com o código enviado por e-mail
+end title
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 280
+autonumber "<b>0"
+
+actor "Usuário" as U
+box "Aplicativo (SpotMeetApp)" #F4F6FF
+participant ":SettingsScreen" as Tela
+participant ":AuthContext" as Auth
+participant ":BiometricContext" as Bio
+end box
+box "API (backend)" #F6FFF4
+participant ":AuthController" as Ctrl
+participant ":UserService" as Svc
+participant ":UserRepository" as Repo
+participant ":AuthenticationAttempts" as Tent
+participant ":PasswordEncoder" as Enc
+participant ":EmailService" as Mail
+participant ":EmailDeliveryService" as Entrega
+participant ":AuditLogRepository" as AuditRepo
+participant ":GlobalExceptionHandler" as Handler
+end box
+
+note over Tela, Ctrl : As rotas são as da recuperação de conta (RF15), públicas (/api/auth/**):\nsem JwtAuthFilter no diagrama. O e-mail enviado é o da sessão.\n@Valid nos DTOs: se falhar, o método do controller não executa\ne GlobalExceptionHandler responde 400 {message, errors}.
+note over AuditRepo : details representa simbolicamente o parâmetro textual de AuditLog,\ncom o e-mail da conta; não é uma variável local.
+
+U -> Tela : na página "Segurança", tocar em\n"Entrou com o Google ou esqueceu a senha atual? Receber código por e-mail"
+Tela --> U : título "Defina sua senha", o aviso "O código será enviado para ..."\ne o botão "Enviar código" no lugar de "Senha atual"
+
+group Enviar o código
+  U -> Tela : tocar em "Enviar código"
+  Tela -> Ctrl : POST /api/auth/forgot-password (ForgotPasswordDTO com o e-mail da conta)
+  activate Ctrl
+  Ctrl -> Svc : forgotPassword(dto)
+  activate Svc
+  note over Svc : transação; os mesmos passos da Etapa 1 do RF15, com a conta da sessão
+  Svc -> Repo : findByEmailForUpdate(dto.getEmail().trim().toLowerCase())
+  Repo --> Svc : Optional<User>
+  Svc -> Svc : generateCode(user != null ? user.getRecoveryToken() : null)
+  Svc -> Enc : encode(recoveryToken)
+  Enc --> Svc : hash BCrypt (custo 12)
+  note right of Svc : user recebe recoveryToken em hash e validade de 5 minutos\n(um novo envio substitui o código anterior)
+  Svc -> Repo : save(user)
+  Repo --> Svc : User
+  Svc -> Mail : sendPasswordRecoveryEmail(user.getEmail(), user.getName(), recoveryToken, user.getRecoveryTokenExpiresAt())
+  Mail --> Svc : void (envio registrado para depois do commit)
+  Svc -> AuditRepo : save(new AuditLog(user, "PASSWORD_RECOVERY_REQUESTED", details))
+  AuditRepo --> Svc : AuditLog
+  Svc --> Ctrl : CodeDeliveryResultDTO
+  deactivate Svc
+  Mail ->> Entrega : sendEmail(recipient, email, code, expiresAt)
+  note right of Entrega : email é EmailTemplate.Email, com assunto, HTML e texto
+  Ctrl --> Tela : 200 {success: true, message: "Verifique o seu e-mail."}
+  deactivate Ctrl
+  Tela --> U : exibe o aviso "Código enviado: Confira o e-mail ..." e o campo "Código do e-mail";\no botão passa a "Reenviar código em 60s", em contagem regressiva
+end
+
+group Definir a nova senha
+  U -> Tela : digitar os seis dígitos em "Código do e-mail", preencher "Nova senha"\ne "Confirmar nova senha" e tocar em "Definir Senha"
+  alt código não enviado ou sem seis dígitos, nova senha fora de PASSWORD_REGEX\nou confirmação diferente
+    Tela --> U : exibe a mensagem sob o campo, sem enviar a requisição
+  else campos válidos no aplicativo
+    Tela -> Bio : confirmIdentity()
+    note right of Bio : só pede a biometria se o bloqueio estiver habilitado (RF36);\nsem confirmação, exibe "Confirme com a biometria para definir a senha."
+    Bio --> Tela : true
+    Tela -> Ctrl : POST /api/auth/reset-password (ResetPasswordDTO)
+    activate Ctrl
+    Ctrl -> Svc : resetPassword(dto)
+    activate Svc
+    note over Svc : transação
+    Svc -> Svc : resolveRecoveryToken(dto.getEmail(), dto.getToken())
+    Svc -> Tent : verify(AuthenticationAttempts.Purpose.RECOVERY, email, verification)
+    note over Tent, Svc : verification representa o Supplier<T> da assinatura de verify: executa\nvalidateRecoveryToken(email, token), que busca a conta, compara o código com o hash\ne confere a validade, como no RF15
+    alt código correto e dentro dos 5 minutos
+      Tent --> Svc : User
+      Svc -> Enc : encode(dto.getNewPassword())
+      Enc --> Svc : hash BCrypt (custo 12)
+      note right of Svc : user recebe novo hash, tokensValidAfter atual, emailVerified true\ne recoveryToken e sua validade nulos
+      Svc -> Repo : save(user)
+      Repo --> Svc : User
+      Svc -> Mail : sendPasswordChangedEmail(user.getEmail(), user.getName(), EmailService.PasswordOrigin.RECOVERY)
+      Mail --> Svc : void (envio registrado para depois do commit)
+      Svc -> AuditRepo : save(new AuditLog(user, "PASSWORD_RESET", details))
+      AuditRepo --> Svc : AuditLog
+      Svc --> Ctrl : "Senha redefinida com sucesso! ..."
+      note over Svc : commit da transação
+      Mail ->> Entrega : sendNotice(recipient, email)
+      Ctrl --> Tela : 200 {success: true, message}
+      Tela -> Bio : keepForPasswordChange()
+      note right of Bio : com a biometria habilitada, guarda só a preferência\n(saveBiometricRearm, sem token) para o próximo login
+      Bio --> Tela : Promise<void>
+      Tela -> Auth : signOut()
+      Auth --> Tela : Promise<void>
+      Tela --> U : volta ao login (Auth, modo login) e exibe o aviso\n"Sucesso: Senha definida. Entre novamente com a nova senha."
+    else código incorreto, expirado ou inexistente
+      Tent --> Svc : IllegalArgumentException (falha contada)
+      Svc --> Ctrl : IllegalArgumentException
+      Ctrl --> Tela : 400 {success: false, message}
+      Tela --> U : exibe a mensagem sob "Código do e-mail"
+    else décima falha em 15 minutos
+      Tent --> Svc : TooManyAttemptsException
+      Svc --> Ctrl : TooManyAttemptsException
+      Ctrl --> Handler : TooManyAttemptsException (propagada)
+      Handler --> Tela : 429 {success: false, error: "TOO_MANY_ATTEMPTS",\nmessage, retryAfterSeconds} e cabeçalho Retry-After
+      Tela --> U : exibe "Muitas tentativas. Aguarde e tente novamente em alguns minutos."
+    end
+    deactivate Svc
+    deactivate Ctrl
+  end
+end
+note over Tela : o link "Usar a senha atual" volta à troca com a senha atual (figura anterior)
+@enduml

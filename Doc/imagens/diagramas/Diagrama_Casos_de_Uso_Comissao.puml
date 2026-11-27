@@ -1,0 +1,46 @@
+@startuml Diagrama_Casos_de_Uso_Comissao
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Cadastro de Comissão
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC30 [Usuário]\nCadastrar comissão" as UC30 #EAF2FA
+  usecase "UC31 [Usuário]\nConsultar comissões da\norganização" as UC31 #EAF2FA
+  usecase "UC32 [Usuário]\nEditar comissão" as UC32 #EAF2FA
+  usecase "UC33 [Usuário]\nExcluir comissão" as UC33 #EAF2FA
+  usecase "UC34 [Usuário]\nConvidar integrante para\ncomissão" as UC34 #EAF2FA
+  usecase "UC35 [Usuário]\nConsultar convites de comissão" as UC35 #EAF2FA
+  usecase "UC36 [Usuário]\nAceitar ou recusar convite de\ncomissão" as UC36 #EAF2FA
+  usecase "UC37 [Usuário]\nSolicitar entrada em comissão" as UC37 #EAF2FA
+  usecase "UC38 [Usuário]\nConsultar solicitações de\nentrada em comissão" as UC38 #EAF2FA
+  usecase "UC39 [Usuário]\nAprovar ou rejeitar\nsolicitação de entrada em\ncomissão" as UC39 #EAF2FA
+  usecase "UC40 [Usuário]\nConsultar a situação de um\nintegrante nas comissões" as UC40 #EAF2FA
+  usecase "UC41 [Usuário]\nRemover integrante da comissão" as UC41 #EAF2FA
+}
+
+Usuario -[#3B6EA5]- UC30
+Usuario -[#3B6EA5]- UC31
+Usuario -[#3B6EA5]- UC32
+Usuario -[#3B6EA5]- UC33
+Usuario -[#3B6EA5]- UC34
+Usuario -[#3B6EA5]- UC35
+Usuario -[#3B6EA5]- UC36
+Usuario -[#3B6EA5]- UC37
+Usuario -[#3B6EA5]- UC38
+Usuario -[#3B6EA5]- UC39
+Usuario -[#3B6EA5]- UC40
+Usuario -[#3B6EA5]- UC41
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+<color:#3B6EA5>Linha azul: Usuário.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

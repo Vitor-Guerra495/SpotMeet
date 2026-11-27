@@ -13,6 +13,7 @@ actor "Usuário\n(convidado ou presidente)" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":MeetingAttendancePanel" as Painel
 participant ":MeetingsScreen" as Tela
+participant ":meetings" as Util
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -30,10 +31,10 @@ note over AuditRepo : user e action são os parâmetros recebidos por MeetingAcc
 
 group Entrada individual (a própria, ou a de outra pessoa pelo presidente)
   alt registrar a própria entrada
-    U -> Painel : tocar em "Registrar entrada" no cartão "Presença" ou "Acontecendo agora"
+    U -> Painel : tocar em "Registrar entrada" no cartão "Presença" da aba "Presença" ou no cartão de "Acontecendo agora"
     Painel -> Tela : onEntry(userId)
   else presidente registra outra pessoa
-    U -> Tela : tocar em "Registrar entrada" na linha da pessoa em "Convidados"
+    U -> Tela : tocar em "Registrar entrada" na linha da pessoa em "Convidados", na aba "Presença"
   end
   Tela -> Filtro : POST /api/meetings/{meetingId}/participants/{userId}/entry
   Filtro -> Ctrl : registerEntry(meetingId, userId, auth)
@@ -82,9 +83,12 @@ group Entrada individual (a própria, ou a de outra pessoa pelo presidente)
 end
 
 group Entrada de todos que aceitaram (presidente)
-  U -> Painel : tocar em "Entrada de todos que aceitaram"
+  U -> Painel : tocar em "Entrada de todos que aceitaram", no cartão "Presença" da aba "Presença"
   Painel -> Tela : onEntryAll()
-  Tela --> U : confirmação "Registrar entrada de todos"
+  Tela -> Util : entryAllMessage(meeting)
+  Util --> Tela : string
+  note right of Util : conta quem aceitou e ainda não entrou; se houver convidados sem resposta\nou que recusaram ainda sem entrada, acrescenta "Ficam de fora ..."
+  Tela --> U : confirmação "Registrar entrada de todos" com o texto montado
   U -> Tela : confirmar com "Registrar"
   Tela -> Filtro : POST /api/meetings/{meetingId}/attendance/entries
   Filtro -> Ctrl : registerAllEntries(meetingId, auth)

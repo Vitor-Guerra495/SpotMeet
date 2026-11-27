@@ -1,0 +1,97 @@
+@startuml Sequencia_RF49
+!pragma layout smetana
+title
+SpotMeet - Sequência do RF49 (Encerrar Reunião)
+end title
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 280
+autonumber "<b>0"
+
+actor "Usuário\n(presidente da comissão)" as U
+box "Aplicativo (SpotMeetApp)" #F4F6FF
+participant ":MeetingsScreen" as Tela
+participant ":alerts" as Avisos
+end box
+box "API (backend)" #F6FFF4
+participant ":JwtAuthFilter" as Filtro
+participant ":MeetingController" as Ctrl
+participant ":MeetingService" as Svc
+participant ":MeetingAccess" as Acc
+participant ":Meeting" as Meeting
+participant ":MeetingParticipantRepository" as PartRepo
+participant ":MeetingRepository" as MeetRepo
+participant ":AuditLogRepository" as AuditRepo
+participant ":GlobalExceptionHandler" as Handler
+end box
+note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
+
+U -> Tela : abrir a reunião em andamento e tocar em "Encerrar reunião", na aba "Detalhes"
+note right of Tela : o botão fica entre "Editar reunião" e "Cancelar reunião"\ne só aparece para o presidente, com a reunião em andamento
+Tela -> Tela : endMeeting(meeting)
+Tela -> Avisos : confirmAction("Encerrar reunião", message, onConfirm, "Encerrar", false)
+note right of Avisos : message é "A reunião termina agora e não pode ser reaberta. Quem ainda está presente\ntem a saída registrada, as votações abertas são encerradas e a ata fica liberada."
+Avisos --> U : confirmação "Encerrar reunião", com "Cancelar" e "Encerrar"
+alt tocar em "Cancelar"
+  Avisos --> U : fecha a confirmação; nada é enviado
+else tocar em "Encerrar"
+  U -> Avisos : tocar em "Encerrar"
+  Tela -> Tela : act(path, "POST", body, success)
+  note right of Tela : chamado por onConfirm; path é /meetings/{meetingId}/end, body é vazio e success é\n"Reunião encerrada. A ata já pode ser escrita."; busyRef impede um segundo envio
+  Tela -> Filtro : POST /api/meetings/{meetingId}/end
+  Filtro -> Ctrl : endMeeting(meetingId, auth)
+  Ctrl -> Svc : endMeeting(meetingId, email)
+  activate Svc
+  Svc -> Acc : findMeeting(meetingId)
+  Acc --> Svc : Meeting
+  Svc -> Acc : findUser(email)
+  Acc --> Svc : User president
+  Svc -> Acc : requirePresident(president, meeting.getCommittee())
+  Svc -> Meeting : statusAt(now)
+  Meeting --> Svc : MeetingStatus
+  note right of Svc : now é lido uma vez e usado no término e nas saídas
+  alt presidente e reunião em andamento (IN_PROGRESS)
+    note right of Svc : plannedEnd guarda o término previsto (meeting.getEndsAt()) para a auditoria
+    Svc -> Acc : closeOpenExits(meeting, president, now)
+    activate Acc
+    Acc -> PartRepo : findByMeetingIdOrderByUserNameAsc(meeting.getId())
+    PartRepo --> Acc : List<MeetingParticipant>
+    note right of Acc : inside são os participantes com enteredAt preenchido e leftAt nulo;\ncada um recebe leftAt = now e leftBy = president; as saídas anteriores ficam
+    Acc -> PartRepo : saveAll(inside)
+    PartRepo --> Acc : List<MeetingParticipant>
+    opt alguém ainda estava presente
+      Acc -> Acc : invalidateList(meeting)
+    end
+    Acc --> Svc : int exits
+    deactivate Acc
+    note right of Svc : meeting recebe endsAt = now e allDay = false:\na reunião de dia inteiro passa a mostrar o horário real
+    Svc -> MeetRepo : save(meeting)
+    MeetRepo --> Svc : Meeting
+    Svc -> Acc : invalidateList(meeting)
+    opt a lista de presença tinha sido gerada
+      note right of Acc : attendanceListGeneratedAt e attendanceListGeneratedBy ficam nulos
+      Acc -> MeetRepo : save(meeting)
+    end
+    Svc -> Acc : audit(president, "MEETING_ENDED", meeting, extra)
+    note right of Acc : extra é " | Término previsto: " + plannedEnd + " | Saídas: " + exits
+    Acc -> AuditRepo : save(new AuditLog(user, action, details))
+    Svc -> Acc : detail(meeting, president, now)
+    Acc --> Svc : MeetingResponseDTO
+    note right of Acc : a situação já é ENDED, porque statusAt considera encerrada\na reunião no instante exato do término
+    Svc --> Ctrl : MeetingResponseDTO
+    Ctrl --> Tela : 200 MeetingResponseDTO
+    Tela --> U : aviso "Sucesso" com "Reunião encerrada. A ata já pode ser escrita."
+    note right of Tela : o detalhe passa a "Encerrada", com o horário real; somem "Editar reunião",\n"Encerrar reunião" e "Cancelar reunião", e aparece a aba "Ata", com "Escrever Ata"
+    Tela -> Tela : load()
+    note right of Tela : notifica a sincronização de reuniões e recarrega a lista;\nas votações abertas aparecem encerradas na próxima leitura (RF45)
+  else não é presidente, reunião inexistente ou fora de andamento
+    Svc --> Ctrl : SecurityException, IllegalArgumentException ou IllegalStateException
+    Ctrl --> Handler : exceção propagada
+    Handler --> Tela : 403 ou 409 {message}
+    Tela --> U : exibe a mensagem, como "Só é possível encerrar uma reunião em andamento."
+  end
+  deactivate Svc
+end
+note over U : confirmAction usa requestConfirmation do módulo utils/confirmation.\nConfirmationHost apresenta o pedido e executa o callback onConfirm após a confirmação.
+@enduml

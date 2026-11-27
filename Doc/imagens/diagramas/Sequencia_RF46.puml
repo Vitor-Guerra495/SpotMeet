@@ -15,6 +15,9 @@ participant ":MeetingsScreen" as Tela
 participant ":MeetingPolls" as Votacoes
 participant ":apiRequest" as Api
 participant ":polls" as Util
+participant ":PdfButton" as Pdf
+participant ":pdfPages" as Pages
+participant ":pdfExport" as Export
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -36,8 +39,8 @@ group Consultar as votações da reunião
   Tela -> Tela : openDetail(meeting)
   Tela -> Tela : loadDetail(meetingId)
   note right of Tela : o detalhe é recarregado a cada 10 segundos (load, useLiveSync) e depois\nde qualquer mudança em reuniões; cada novo detalhe dispara a leitura das votações
-  Tela -> Votacoes : exibir o cartão "Votações" (page = card)
-  note right of Votacoes : só com a reunião IN_PROGRESS ou ENDED;\nem reunião agendada ou cancelada, o componente não aparece
+  Tela -> Votacoes : exibir o cartão "Votações" da aba "Votações" (page = card)
+  note right of Votacoes : a aba só existe com a reunião IN_PROGRESS ou ENDED; as abas ficam montadas,\nentão trocar de aba não consulta de novo
   Votacoes -> Api : apiRequest(token, path)
   Api -> Filtro : GET /api/meetings/{meetingId}/polls
   Filtro -> Ctrl : listPolls(meetingId, auth)
@@ -78,9 +81,15 @@ group Consultar as votações da reunião
         Votacao --> DTO : LocalDateTime
         note right of Votacao : closedAt; sem ele, canceledAt se a reunião foi cancelada antes do término;\nsenão, endsAt. closedAutomatically é verdadeiro quando closedAt é nulo
       end
-      note right of DTO : eligible conta os participantes com entrada; myVote é o voto do usuário;\ncanVote exige votação aberta, nenhum voto do usuário e entrada registrada
+      note right of DTO : presentes: aberta, quem entrou e não saiu; encerrada, quem estava presente no encerramento\n(comparação inclusiva); eligible conta quem votou mais os presentes, cada um uma vez;\nmyVote é o voto do usuário, também na secreta; canVote exige votação aberta, usuário presente\ne nenhum voto, ou voto com a troca permitida
+      opt votação encerrada, ou aberta e não secreta para o presidente ou com resultado parcial
+        note right of DTO : yes, no e abstain contados (nulos nos demais casos)
+      end
+      opt votação que não é secreta, encerrada ou com o usuário presidente
+        note right of DTO : votes com o nome e a justificativa (na secreta, sempre nulo)
+      end
       opt votação encerrada ou usuário presidente
-        note right of DTO : yes, no e abstain contados; votes com nome e justificativa;\nnotVoted com os presentes sem voto (nulos para os demais com a votação aberta)
+        note right of DTO : notVoted com os presentes sem voto, também na secreta
       end
       opt votação encerrada
         note right of DTO : result: nenhum voto é NO_VOTES; Sim acima de Não é APPROVED;\nNão acima de Sim é REJECTED; Sim igual a Não, com ou sem abstenções, é TIE
@@ -98,27 +107,38 @@ group Consultar as votações da reunião
       Votacoes -> Util : resultShort(poll)
       Util --> Votacoes : string
     end
-    Votacoes --> U : cartão "Votações": pergunta, selo "Aberta" ou "Encerrada" e resumo,\ncomo "Aprovada por 5 a 2, 1 abstenção", "3 de 5 votaram" (presidente) ou "Seu voto: Sim"
+    Votacoes -> Util : pendingPolls(polls, president)
+    Util --> Votacoes : number
+    note right of Util : para o presidente, as votações abertas; para os demais, as abertas\nem que ainda pode votar e não votou
+    Votacoes -> Tela : onPending(count)
+    note right of Tela : o número aparece no nome da aba "Votações"
+    Votacoes --> U : cartão "Votações": pergunta, selo "Aberta" ou "Encerrada", selo "Secreta" e resumo,\ncomo "Aprovada por 5 a 2, 1 abstenção", "3 de 5 votaram" (presidente) ou "Seu voto: Sim"
   else não é integrante ativo nem líder, ou reunião inexistente
     Svc --> Ctrl : SecurityException ou IllegalArgumentException
     Ctrl --> Handler : exceção propagada
     Handler --> Api : 403 ou 409 {message}
     Api --> Votacoes : ApiResult (ok falso, error)
-    note right of Votacoes : o cartão mantém os dados anteriores; a atualização seguinte tenta de novo
+    note right of Votacoes : o cartão mantém os dados anteriores, ou, sem leitura anterior, "Não foi possível carregar\nas votações. O aplicativo tenta de novo em alguns segundos."; a atualização seguinte tenta de novo
   end
   deactivate Svc
 end
 
 group Abrir a página "Votação"
-  U -> Votacoes : tocar numa votação do cartão "Votações"
+  U -> Votacoes : tocar numa votação da aba "Votações"
   Votacoes -> Tela : onPage(page)
   note right of Tela : page é poll-{id}; a página faz a mesma leitura GET /api/meetings/{meetingId}/polls
   alt votação aberta e usuário presidente
-    Votacoes -> Util : percentages(counts)
-    Util --> Votacoes : number[]
-    Votacoes --> U : "Aberta por você às 14:05. 3 de 5 votaram.", "CONTAGEM AO VIVO"\n(número e porcentagem), "QUEM VOTOU" e "FALTAM VOTAR"
+    opt votação que não é secreta
+      Votacoes -> Util : percentages(counts)
+      Util --> Votacoes : number[]
+    end
+    Votacoes --> U : "Aberta por você às 14:05. 3 de 5 votaram.", "CONTAGEM AO VIVO" (número e porcentagem)\ne "QUEM VOTOU" na que não é secreta, ou a nota da secreta, e "FALTAM VOTAR"
   else votação aberta e demais usuários
-    Votacoes --> U : só o próprio voto ("Seu voto: Sim") ou as opções para votar (RF44);\na contagem não é exibida
+    opt votação com resultado parcial
+      Votacoes -> Util : percentages(counts)
+      Util --> Votacoes : number[]
+    end
+    Votacoes --> U : o próprio voto ("Seu voto: Sim") ou as opções para votar (RF44) e, com o resultado\nparcial, "3 de 5 votaram." e "RESULTADO PARCIAL", sem os nomes
   else votação encerrada (todos)
     Votacoes -> Util : resultTitle(poll)
     Util --> Votacoes : string
@@ -127,8 +147,53 @@ group Abrir a página "Votação"
     Votacoes -> Util : percentages(counts)
     Util --> Votacoes : number[]
     note right of Util : maior resto: cada porcentagem é arredondada para baixo e os pontos que faltam\npara somar 100 vão às maiores partes decimais (com partes iguais, na ordem Sim, Não e Abstenção);\n5, 2 e 1 votos dão 63, 25 e 12 por cento
-    Votacoes --> U : "Encerrada por nome às 14:30." ou "Encerrada automaticamente às 15:00, no fim da reunião.",\ncartão do resultado, "RESULTADO", "QUEM VOTOU EM QUÊ" e "NÃO VOTARAM"
+    Votacoes --> U : "Encerrada por nome às 14:30." ou "Encerrada automaticamente às 15:00, no fim da reunião.",\ncartão do resultado, "RESULTADO", "QUEM VOTOU EM QUÊ" (na secreta, a nota "Votação secreta:\no resultado não mostra quem votou em quê.") e "NÃO VOTARAM"
   end
+end
+
+group Exportar as votações em PDF
+  note over Votacoes : o botão "Exportar Votações em PDF" aparece no fim do cartão "Votações"\nquando a lista tem pelo menos uma votação
+  Votacoes -> Export : pdfFileName(`Votações - ${meeting.title}`)
+  Export --> Votacoes : string
+  note right of Export : tira os caracteres que o sistema de arquivos recusa e acrescenta .pdf
+  Votacoes -> Pdf : PdfButton({ label: 'Exportar Votações em PDF', fileName, html })
+  U -> Pdf : tocar em "Exportar Votações em PDF"
+  Pdf -> Pdf : run()
+  Pdf -> Pages : pollsPdf(meeting, list, president, new Date())
+  note right of Pdf : html é a função () => pollsPdf(meeting, list, president, new Date()), montada pelo MeetingPolls\ncom a lista já carregada: não há nova consulta ao servidor
+  activate Pages
+  loop para cada votação da lista
+    Pages -> Pages : pollSection(poll, index, president)
+    opt votação encerrada
+      Pages -> Util : resultTitle(poll)
+      Util --> Pages : string
+      Pages -> Util : resultDetail(poll)
+      Util --> Pages : string
+    end
+    opt a pessoa vê a contagem (yes não nulo)
+      Pages -> Util : percentages(counts)
+      Util --> Pages : number[]
+    end
+    note right of Pages : pergunta, descrição, Aberta ou Encerrada, Secreta ou Nominal, quem abriu e quem encerrou;\n"Quem votou em quê" só quando o servidor mandou os votos (nunca na secreta);\n"Não votaram" ou "Faltam votar"; o próprio voto ("Seu voto") fica de fora
+  end
+  Pages -> Pages : pdfPage(title, subtitle, body, date)
+  Pages --> Pdf : string
+  deactivate Pages
+  Pdf -> Export : sharePdf(html(), fileName)
+  activate Export
+  note right of Export : Sharing.isAvailableAsync() (expo-sharing); Print.printToFileAsync({ html, width: 595, height: 842 })\n(expo-print, página A4, arquivo no cache com um nome aleatório); file.move(new File(Paths.cache, fileName))\npara o nome que a pessoa vê; Sharing.shareAsync(file.uri, { mimeType: 'application/pdf' }).\nNo navegador, abre uma janela com a página e a impressão (window.print)
+  alt a janela de compartilhamento abriu
+    Export --> Pdf : true
+    Pdf --> U : janela do aparelho para salvar ou enviar "Votações - título da reunião.pdf"
+  else sem aplicativo para receber o arquivo, ou o navegador bloqueou a janela
+    Export --> Pdf : false
+    Pdf --> U : "Não foi possível abrir a janela para salvar ou enviar o PDF."
+  else falha ao gerar o arquivo
+    Export --> Pdf : erro
+    Pdf --> U : "Não foi possível gerar o PDF. Tente novamente."
+  end
+  deactivate Export
+  note right of Pdf : durante a geração, o botão mostra o indicador de carregamento e não aceita outro toque (busyRef);\nnada é gravado no servidor e não há auditoria
 end
 note over Svc : Nas consultas que devolvem Optional, o retorno com o nome da entidade\nrepresenta o valor extraído no sucesso; a ausência segue o ramo de erro indicado.
 @enduml

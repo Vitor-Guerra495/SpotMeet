@@ -10,8 +10,10 @@ skinparam maxMessageSize 280
 autonumber "<b>0"
 
 actor "Usuário" as U
+actor "Usuário ou\nAdministrador do sistema" as UA
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":BiometricSettings" as Cfg
+participant ":BiometricGate" as Gate
 participant ":BiometricContext" as Ctx
 participant ":AuthContext" as Auth
 participant ":biometricSession" as Sess
@@ -29,8 +31,15 @@ note over Sess, Local : options representa simbolicamente o único objeto recebi
 note over Sess, Store : saveBiometricSession exige session, config e isCurrent.\nO token fica só no SecureStore; o AsyncStorage recebe servidor, prazo e schema, sem token.
 
 group Habilitar o bloqueio biométrico
-  U -> Cfg : tocar na chave "Bloqueio biométrico" (Desligado)
-  Cfg -> Ctx : enable()
+  alt Usuário, na página "Segurança" de "Ajustes"
+    UA -> Cfg : tocar na chave "Bloqueio biométrico" (Desligado)
+    Cfg -> Ctx : enable()
+  else qualquer perfil, no convite exibido uma vez depois do login (RF02)
+    Gate --> UA : exibe "Deseja habilitar a biometria?" com "Sim" e "Não"
+    note right of Gate : o Administrador do sistema não tem a página "Segurança"\ne só habilita por aqui; "Não" chama dismissOffer e fecha o convite
+    UA -> Gate : tocar em "Sim"
+    Gate -> Ctx : enable()
+  end
   Ctx -> Sess : getBiometricAvailability()
   note right of Sess : fora de Android e iOS, retorna indisponível;\nas verificações seguintes param no primeiro impedimento
   Sess -> Store : isAvailableAsync()
@@ -45,17 +54,28 @@ group Habilitar o bloqueio biométrico
   end
   Sess --> Ctx : BiometricAvailability
   alt aparelho indisponível ou sem biometria compatível cadastrada
-    Ctx --> Cfg : error (mensagem sobre o que falta no aparelho)
-    Cfg --> U : exibe a mensagem; a biometria permanece desligada
+    alt pela página "Segurança"
+      Ctx --> Cfg : error (mensagem sobre o que falta no aparelho)
+      Cfg --> UA : exibe a mensagem; a biometria permanece desligada
+    else pelo convite
+      Ctx --> Gate : error (mensagem sobre o que falta no aparelho)
+      Gate --> UA : exibe a mensagem no convite; a biometria permanece desligada
+    end
   else biometria disponível
     Ctx -> Sess : authenticateBiometricDevice(true)
     Sess -> Local : authenticateAsync(options)
-    Local --> U : solicita biometria forte, sem fallback para o PIN
-    U --> Local : confirma a biometria
+    Local --> UA : solicita biometria forte, sem fallback para o PIN
+    UA --> Local : confirma a biometria
     Local --> Sess : LocalAuthenticationResult
     Sess --> Ctx : boolean
     alt biometria não confirmada
-      Ctx --> Cfg : error ("Autenticação cancelada ou não confirmada...")
+      alt pela página "Segurança"
+        Ctx --> Cfg : error ("Autenticação cancelada ou não confirmada...")
+        Cfg --> UA : exibe a mensagem; a chave continua "Desligado"
+      else pelo convite
+        Ctx --> Gate : error ("Autenticação cancelada ou não confirmada...")
+        Gate --> UA : exibe a mensagem no convite
+      end
     else biometria confirmada
       Ctx -> Ctx : confirmSession(session, operation)
       Ctx -> Filtro : GET /api/users/me (Authorization: Bearer token, prazo de 10 s)
@@ -72,8 +92,13 @@ group Habilitar o bloqueio biométrico
         Sess -> Store : setItemAsync(SESSION_KEY, JSON.stringify({ schema: 1, token: session.token, userId: session.userId, apiBaseUrl: session.apiBaseUrl }), STORE_OPTIONS)
         Sess -> Async : setItem(CONFIG_KEY, JSON.stringify({ schema: 1, apiBaseUrl: config.apiBaseUrl, delay: config.delay }))
         Sess --> Ctx : true
-        Ctx --> Cfg : enabled = true
-        Cfg --> U : chave "Habilitado" e as opções de prazo
+        alt pela página "Segurança"
+          Ctx --> Cfg : enabled = true
+          Cfg --> UA : chave "Habilitado" e as opções de prazo
+        else pelo convite
+          Ctx --> Gate : enabled = true, offered = false
+          Gate --> UA : fecha o convite
+        end
       end
     end
   end
@@ -94,7 +119,7 @@ group Definir o prazo do bloqueio
 end
 
 group Religar depois da troca de senha (RF14)
-  note over Ctx : antes do logout da troca de senha, keepForPasswordChange()\nguardou a preferência (habilitada e prazo, sem token)
+  note over Ctx : antes do logout da troca de senha na página "Segurança", keepForPasswordChange()\nguardou a preferência (habilitada e prazo, sem token); a troca pela aba "Controles"\nnão guarda nada, e o login seguinte segue o convite do grupo "Habilitar"
   note over U, Auth : o usuário conclui o login com a nova senha (RF02);\nAuthContext.signIn publica o evento de sessão.
   Auth -> Ctx : onSession(event)
   note right of Ctx : callback inscrita em AuthContext, com event.reason igual a signIn
@@ -125,7 +150,8 @@ group Religar depois da troca de senha (RF14)
       Sess --> Ctx : true
       Ctx --> U : biometria habilitada de novo, sem o convite
     else habilitação não concluída
-      Ctx --> U : convite "Deseja habilitar a biometria?" com a mensagem do erro
+      Ctx --> Gate : offered = true, com a mensagem do erro
+      Gate --> U : exibe o convite "Deseja habilitar a biometria?" com a mensagem
     end
   end
 end

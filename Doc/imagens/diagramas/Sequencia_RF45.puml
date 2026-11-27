@@ -30,12 +30,12 @@ participant ":AuditLogRepository" as AuditRepo
 participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
-note over Svc, Meeting : sem esta requisição, a votação também fecha no fim da reunião:\nnada é gravado e não há tarefa agendada; a regra é aplicada na leitura (RF46)
+note over Svc, Meeting : sem esta requisição, a votação também fecha no fim da reunião, no término previsto\nou no encerramento da reunião pelo presidente (RF49): nada é gravado e não há tarefa agendada;\na regra é aplicada na leitura (RF46)
 
 U -> Votacoes : na página "Votação" de uma votação aberta, tocar em "Encerrar Votação"
 Votacoes -> Votacoes : closePoll()
 Votacoes -> Avisos : confirmAction("Encerrar a votação?", message, onConfirm)
-note right of Avisos : message começa por "2 pessoas ainda não votaram." ou "Todos já votaram."\ne termina com "Depois de encerrada, ninguém mais vota e o resultado aparece para todos."
+note right of Avisos : message começa por "2 pessoas ainda não votaram.", "Todos já votaram." ou "Ninguém votou."\ne termina com "Depois de encerrada, ninguém mais vota e o resultado aparece para todos."
 Avisos --> U : confirmação "Encerrar a votação?", com "Cancelar" e "Confirmar"
 alt tocar em "Cancelar"
   Avisos --> U : fecha a confirmação; a votação continua aberta
@@ -59,7 +59,7 @@ else tocar em "Confirmar"
   Acc --> Svc : void
   Svc -> PollRepo : findForUpdate(meetingId, pollId)
   PollRepo --> Svc : MeetingPoll (linha bloqueada)
-  note right of PollRepo : um voto enviado ao mesmo tempo é gravado antes\nou recusado depois com "Esta votação já foi encerrada."
+  note right of PollRepo : um voto ou uma troca enviados ao mesmo tempo são gravados antes\nou recusados depois com "Esta votação já foi encerrada."
   Svc -> Votacao : isClosedAt(now)
   Votacao -> Meeting : statusAt(now)
   Meeting --> Votacao : MeetingStatus
@@ -71,7 +71,7 @@ else tocar em "Confirmar"
     Svc -> Acc : audit(president, "MEETING_POLL_CLOSED", meeting, " | Votação ID: " + pollId)
     Acc -> AuditRepo : save(new AuditLog(user, action, details))
     Svc -> Svc : view(meeting, president, now)
-    note right of Svc : monta a lista como no RF43; a votação encerrada já traz\ncontagem, votos, quem não votou e o resultado (RF46)
+    note right of Svc : monta a lista como no RF43; a votação encerrada já traz a contagem,\nquem não votou, o resultado e, se não for secreta, os votos (RF46)
     Svc --> Ctrl : List<PollResponseDTO>
     Ctrl --> Api : 200 List<PollResponseDTO>
     Api --> Votacoes : ApiResult (ok verdadeiro, data)

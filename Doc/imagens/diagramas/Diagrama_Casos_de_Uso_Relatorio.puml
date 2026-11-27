@@ -1,0 +1,34 @@
+@startuml Diagrama_Casos_de_Uso_Relatorio
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Relatório Individual (Incremento 3)
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC109 [Usuário]\nConsultar o meu relatório de\nreuniões" as UC109 #EAF2FA
+  usecase "UC110 [Usuário]\nFiltrar o relatório por\nperíodo" as UC110 #EAF2FA
+  usecase "UC111 [Usuário]\nEscolher as datas do período" as UC111 #EAF2FA
+  usecase "UC112 [Usuário]\nFiltrar o relatório por\norganização" as UC112 #EAF2FA
+  usecase "UC113 [Usuário]\nFiltrar o relatório por\ncomissão" as UC113 #EAF2FA
+  usecase "UC114 [Usuário]\nAbrir uma reunião do relatório" as UC114 #EAF2FA
+}
+
+Usuario -[#3B6EA5]- UC109
+Usuario -[#3B6EA5]- UC110
+Usuario -[#3B6EA5]- UC111
+Usuario -[#3B6EA5]- UC112
+Usuario -[#3B6EA5]- UC113
+Usuario -[#3B6EA5]- UC114
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+<color:#3B6EA5>Linha azul: Usuário.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

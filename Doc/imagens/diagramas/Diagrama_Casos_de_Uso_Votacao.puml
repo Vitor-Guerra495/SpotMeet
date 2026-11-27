@@ -1,0 +1,40 @@
+@startuml Diagrama_Casos_de_Uso_Votacao
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Votação em Reunião (Incremento 3)
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC100 [Usuário]\nAbrir votação" as UC100 #EAF2FA
+  usecase "UC101 [Usuário]\nVotar Sim ou Não" as UC101 #EAF2FA
+  usecase "UC102 [Usuário]\nAbster-se, com justificativa\nopcional" as UC102 #EAF2FA
+  usecase "UC103 [Usuário]\nTrocar o voto" as UC103 #EAF2FA
+  usecase "UC104 [Usuário]\nEncerrar votação" as UC104 #EAF2FA
+  usecase "UC105 [Usuário]\nConsultar as votações da\nreunião" as UC105 #EAF2FA
+  usecase "UC106 [Usuário]\nAcompanhar a votação aberta" as UC106 #EAF2FA
+  usecase "UC107 [Usuário]\nConsultar o resultado da\nvotação" as UC107 #EAF2FA
+  usecase "UC108 [Usuário]\nExportar as votações em PDF" as UC108 #EAF2FA
+}
+
+Usuario -[#3B6EA5]- UC100
+Usuario -[#3B6EA5]- UC101
+Usuario -[#3B6EA5]- UC102
+Usuario -[#3B6EA5]- UC103
+Usuario -[#3B6EA5]- UC104
+Usuario -[#3B6EA5]- UC105
+Usuario -[#3B6EA5]- UC106
+Usuario -[#3B6EA5]- UC107
+Usuario -[#3B6EA5]- UC108
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+<color:#3B6EA5>Linha azul: Usuário.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

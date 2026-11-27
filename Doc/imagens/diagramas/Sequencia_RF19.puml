@@ -8,7 +8,7 @@ skinparam sequenceMessageAlign left
 skinparam responseMessageBelowArrow true
 autonumber "<b>0"
 
-actor "Usuário" as U
+actor "Visitante" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":App" as App
 participant ":api" as Api

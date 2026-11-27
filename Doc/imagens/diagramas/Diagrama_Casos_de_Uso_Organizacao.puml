@@ -1,0 +1,46 @@
+@startuml Diagrama_Casos_de_Uso_Organizacao
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Cadastro de Organização
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 30
+
+actor "Usuário" as Usuario #EAF2FA
+rectangle "SpotMeet" as Box0 {
+  usecase "UC19 [Usuário]\nCadastrar organização" as UC19 #EAF2FA
+  usecase "UC20 [Usuário]\nConsultar minhas organizações" as UC20 #EAF2FA
+  usecase "UC21 [Usuário]\nEditar organização" as UC21 #EAF2FA
+  usecase "UC22 [Usuário]\nExcluir organização" as UC22 #EAF2FA
+  usecase "UC23 [Administrador]\nTransferir a liderança de uma\norganização pelo painel\nadministrativo" as UC23 #FFF1DF
+  usecase "UC24 [Administrador]\nConsultar organizações\ncadastradas" as UC24 #FFF1DF
+  usecase "UC25 [Administrador]\nConsultar organizações\npendentes" as UC25 #FFF1DF
+  usecase "UC26 [Administrador]\nAprovar ou reativar\norganização" as UC26 #FFF1DF
+  usecase "UC27 [Administrador]\nRecusar organização" as UC27 #FFF1DF
+  usecase "UC28 [Administrador]\nBloquear organização" as UC28 #FFF1DF
+  usecase "UC29 [Usuário]\nPedir reavaliação de\norganização recusada" as UC29 #EAF2FA
+}
+actor "Administrador\ndo sistema" as Admin #FFF1DF
+
+Usuario -[#3B6EA5]- UC19
+Usuario -[#3B6EA5]- UC20
+Usuario -[#3B6EA5]- UC21
+Usuario -[#3B6EA5]- UC22
+UC23 -[#9A5B13]- Admin
+UC24 -[#9A5B13]- Admin
+UC25 -[#9A5B13]- Admin
+UC26 -[#9A5B13]- Admin
+UC27 -[#9A5B13]- Admin
+UC28 -[#9A5B13]- Admin
+Usuario -[#3B6EA5]- UC29
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#EAF2FA>[Usuário]</back> | Usuário |
+| <back:#FFF1DF>[Administrador]</back> | Administrador do sistema |
+<color:#3B6EA5>Linha azul: Usuário.</color> <color:#9A5B13>Linha marrom: Administrador do sistema.</color>
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml

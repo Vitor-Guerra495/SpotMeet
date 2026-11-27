@@ -10,7 +10,7 @@ skinparam maxMessageSize 180
 skinparam wrapWidth 180
 autonumber "<b>0"
 
-actor "Usuário ou\nAdministrador do sistema" as U
+actor "Visitante\n(depois de entrar, Usuário\nou Administrador do sistema)" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":AuthScreen" as Tela
 participant ":AuthContext" as Ctx
@@ -36,6 +36,8 @@ end box
 
 
 group Entrar com e-mail e senha
+  Tela --> U : cartão "Acessar conta" com "E-mail", "Senha" e, embaixo da senha, "A senha tem pelo menos 6 caracteres, com letra maiúscula, letra minúscula e número."
+  note right of Tela : o texto só informa a regra do RNF03; a entrada não confere o formato da senha
   U -> Tela : preencher "E-mail" e "Senha" e tocar em "Entrar no SpotMeet"
   note right of Tela : handleLogin confere se os dois campos foram\npreenchidos e se o e-mail tem formato válido
   Tela -> Ctrl : POST /api/auth/login (LoginRequestDTO)

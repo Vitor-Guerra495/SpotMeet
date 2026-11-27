@@ -67,11 +67,15 @@ class MeetingInvitationActions <<componente>> {
 }
 class MeetingPolls <<componente>> {
   -polls: Poll[] | null
+  -loadFailed: boolean
   -busy: boolean
   -error: string
   -question: string
   -description: string
   -questionError: string
+  -secret: boolean
+  -allowChange: boolean
+  -partial: boolean
   -choice: VoteChoice | null
   -justification: string
   -busyRef: React.RefObject<boolean>
@@ -86,6 +90,7 @@ class MinutesSection <<componente>> {
   -decisions: string
   -notes: string
   -reason: string
+  -tieApproves: boolean
   -fieldErrors: { topics?: string; decisions?: string; reason?: string; }
   -filled: React.RefObject<boolean>
   -busyRef: React.RefObject<boolean>
@@ -113,6 +118,7 @@ class UserAvatar <<componente>> {
 }
 class AttendanceReport <<componente>> {
   -period: ReportPeriod
+  -organizationId: number | null
   -committeeId: number | null
   -custom: { from: Date; to: Date; } | null
   -editing: { from: Date; to: Date; } | null
@@ -121,7 +127,7 @@ class AttendanceReport <<componente>> {
   -error: string
   -loading: boolean
   -reload: number
-  +AttendanceReport(props: { token: string | null }): React.JSX.Element
+  +AttendanceReport(props: { token: string | null; onOpenMeeting: (meetingId: number) => void }): React.JSX.Element
 }
 class HelpCenter <<componente>> {
   +HelpCenter(props: Props): React.JSX.Element
@@ -190,6 +196,8 @@ class MeetingsScreen <<tela>> {
   -page: "list" | "invites"
   -detail: Meeting | null
   -view: DetailView
+  -tab: MeetingTab
+  -pendingVotes: number
   -attendanceList: AttendanceList | null
   -form: FormState
   -busy: boolean
@@ -226,6 +234,7 @@ class OrganizationScreen <<tela>> {
   -detailsLoaded: boolean
   -refreshing: boolean
   -busy: boolean
+  -pressedAction: string
   -confirmingAction: boolean
   -writeLock: React.RefObject<object | null>
   -confirmLock: React.RefObject<object | null>
@@ -267,12 +276,21 @@ class SettingsScreen <<tela>> {
   -helpTopic: string | null
   -helpQuery: string
   -helpProfile: HelpProfile | null
+  -helpAccess: HelpAccess | null
+  -helpOffline: boolean
+  -helpAttempt: number
   -email: string
   -savedThemeRef: React.RefObject<ThemeType>
   -loadedSession: React.RefObject<{ token: string; userId: number | null | undefined; } | null>
   -showCurrentPassword: boolean
   -showNewPassword: boolean
   -showConfirmPassword: boolean
+  -passwordByCode: boolean
+  -passwordCode: string
+  -passwordCodeError: string
+  -passwordCodeSent: boolean
+  -sendingPasswordCode: boolean
+  -passwordCodeCooldown: number
   -loadingProfile: boolean
   -loadError: string
   -profileError: string
@@ -286,6 +304,10 @@ class SettingsScreen <<tela>> {
   -profileReadVersion: React.RefObject<number>
   -themePreviewTimer: React.RefObject<number | null>
   -pendingTheme: React.RefObject<ThemeType | null>
+  -deleteWord: string
+  -deleteError: string
+  -deletingAccount: boolean
+  -deleteRequestPending: React.RefObject<boolean>
   -emailModalVisible: boolean
   -emailStep: 2 | 1
   -currentCodeError: string

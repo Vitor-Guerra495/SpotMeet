@@ -9,7 +9,7 @@ skinparam responseMessageBelowArrow true
 skinparam maxMessageSize 260
 autonumber "<b>0"
 
-actor "Usuário" as U
+actor "Visitante" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":AuthScreen" as Tela
 end box

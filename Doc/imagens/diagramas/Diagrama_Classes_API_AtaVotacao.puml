@@ -23,7 +23,7 @@ class MeetingPollController <<controller>> {
   +closePoll(meetingId: Long, pollId: Long, auth: Authentication): ResponseEntity<List<PollResponseDTO>>
 }
 class AttendanceReportController <<controller>> {
-  +getReport(from: LocalDate, to: LocalDate, committeeId: Long, auth: Authentication): ResponseEntity<AttendanceReportDTO>
+  +getReport(from: LocalDate, to: LocalDate, organizationId: Long, committeeId: Long, auth: Authentication): ResponseEntity<AttendanceReportDTO>
 }
 class MeetingMinutesService <<service>> {
   +get(meetingId: Long, email: String): MinutesResponseDTO
@@ -39,63 +39,86 @@ class MeetingPollService <<service>> {
   +close(meetingId: Long, pollId: Long, email: String): List<PollResponseDTO>
 }
 class AttendanceReportService <<service>> {
-  +report(email: String, from: LocalDate, to: LocalDate, committeeId: Long): AttendanceReportDTO
+  +report(email: String, from: LocalDate, to: LocalDate, organizationId: Long, committeeId: Long): AttendanceReportDTO
 }
 class MeetingAccess <<service>> {
-
+  +findUser(email: String): User
+  +findMeeting(meetingId: Long): Meeting
+  +canView(user: User, committee: Committee): boolean
+  +requireViewer(user: User, committee: Committee): void
+  +requireActiveMember(user: User, committee: Committee): void
+  +isPresident(user: User, committee: Committee): boolean
+  +requirePresident(user: User, committee: Committee): void
+  +clean(value: String): String
+  +audit(user: User, action: String, meeting: Meeting, extra: String): void
 }
 class EmailService <<service>> {
-
-}
-interface AuditLogRepository <<repository>> {
-
+  +sendMinutesForApprovalEmail(recipient: String, name: String, meeting: MeetingText.Mail, writer: String, sentAt: LocalDateTime): void
+  +sendMinutesApprovedEmail(recipient: String, name: String, meeting: MeetingText.Mail, result: String, why: String, closedAt: LocalDateTime): void
+  +sendMinutesRejectedEmail(recipient: String, name: String, meeting: MeetingText.Mail, result: String, why: String, reasons: List<String[]>, closedAt: LocalDateTime, president: boolean): void
 }
 interface CommitteeMemberRepository <<repository>> {
-
-}
-interface CommitteeRepository <<repository>> {
-
+  +findByUserIdAndStatus(userId: Long, status: CommitteeMembershipStatus): List<CommitteeMember>
 }
 interface MeetingMinutesRepository <<repository>> {
-
+  +findByMeetingId(meetingId: Long): Optional<MeetingMinutes>
+  +findByMeetingIdIn(meetingIds: Collection<Long>): List<MeetingMinutes>
+  +findForUpdate(meetingId: Long): Optional<MeetingMinutes>
+  -- herdados de JpaRepository --
+  +save(entity: MeetingMinutes): MeetingMinutes
 }
 interface MeetingParticipantRepository <<repository>> {
-
+  +findByMeetingIdOrderByUserNameAsc(meetingId: Long): List<MeetingParticipant>
+  +findByMeetingIdAndUserId(meetingId: Long, userId: Long): Optional<MeetingParticipant>
+  +findEnteredByUser(userId: Long): List<MeetingParticipant>
 }
 interface MeetingPollRepository <<repository>> {
   +findByMeetingIdOrderByOpenedAtAsc(meetingId: Long): List<MeetingPoll>
   +findForUpdate(meetingId: Long, pollId: Long): Optional<MeetingPoll>
-}
-interface MeetingRepository <<repository>> {
-
+  -- herdados de JpaRepository --
+  +save(entity: MeetingPoll): MeetingPoll
 }
 interface MinutesResponseRepository <<repository>> {
-
+  +findByMinutesIdOrderByRespondedAtAsc(minutesId: Long): List<MinutesResponse>
+  +findByMinutesIdInAndUserId(minutesIds: Collection<Long>, userId: Long): List<MinutesResponse>
+  +existsByMinutesIdAndUserId(minutesId: Long, userId: Long): boolean
+  +deleteByMinutesId(minutesId: Long): void
+  -- herdados de JpaRepository --
+  +save(entity: MinutesResponse): MinutesResponse
+}
+interface MinutesVersionAnswerRepository <<repository>> {
+  +findByVersionIdInOrderByRespondedAtAsc(versionIds: Collection<Long>): List<MinutesVersionAnswer>
+  -- herdados de JpaRepository --
+  +save(entity: MinutesVersionAnswer): MinutesVersionAnswer
+}
+interface MinutesVersionRepository <<repository>> {
+  +findByMinutesIdOrderByNumberAsc(minutesId: Long): List<MinutesVersion>
+  +countByMinutesId(minutesId: Long): long
+  -- herdados de JpaRepository --
+  +save(entity: MinutesVersion): MinutesVersion
+}
+interface OrganizationMemberRepository <<repository>> {
+  +findByUserId(userId: Long): List<OrganizationMember>
 }
 interface PollVoteRepository <<repository>> {
   +findByPollIdInOrderByVotedAtAsc(pollIds: Collection<Long>): List<PollVote>
-  +existsByPollIdAndUserId(pollId: Long, userId: Long): boolean
-}
-interface UserRepository <<repository>> {
-
+  +findByPollIdAndUserId(pollId: Long, userId: Long): Optional<PollVote>
+  -- herdados de JpaRepository --
+  +save(entity: PollVote): PollVote
 }
 AttendanceReportController --> AttendanceReportService
+AttendanceReportService --> CommitteeMemberRepository
 AttendanceReportService --> MeetingAccess
 AttendanceReportService --> MeetingParticipantRepository
-MeetingAccess --> AuditLogRepository
-MeetingAccess --> CommitteeMemberRepository
-MeetingAccess --> CommitteeRepository
-MeetingAccess --> MeetingMinutesRepository
-MeetingAccess --> MeetingParticipantRepository
-MeetingAccess --> MeetingRepository
-MeetingAccess --> MinutesResponseRepository
-MeetingAccess --> UserRepository
+AttendanceReportService --> OrganizationMemberRepository
 MeetingMinutesController --> MeetingMinutesService
 MeetingMinutesService --> EmailService
 MeetingMinutesService --> MeetingAccess
 MeetingMinutesService --> MeetingMinutesRepository
 MeetingMinutesService --> MeetingParticipantRepository
 MeetingMinutesService --> MinutesResponseRepository
+MeetingMinutesService --> MinutesVersionAnswerRepository
+MeetingMinutesService --> MinutesVersionRepository
 MeetingPollController --> MeetingPollService
 MeetingPollService --> MeetingAccess
 MeetingPollService --> MeetingParticipantRepository
@@ -103,11 +126,10 @@ MeetingPollService --> MeetingPollRepository
 MeetingPollService --> PollVoteRepository
 MeetingMinutesService -[hidden]down-> MeetingAccess
 MeetingPollService -[hidden]down-> EmailService
-AuditLogRepository -[hidden]down-> MeetingMinutesRepository
-CommitteeMemberRepository -[hidden]down-> MeetingParticipantRepository
-CommitteeRepository -[hidden]down-> MeetingPollRepository
-MeetingMinutesRepository -[hidden]down-> MeetingRepository
-MeetingParticipantRepository -[hidden]down-> MinutesResponseRepository
-MeetingPollRepository -[hidden]down-> PollVoteRepository
-MeetingRepository -[hidden]down-> UserRepository
+CommitteeMemberRepository -[hidden]down-> MeetingPollRepository
+MeetingMinutesRepository -[hidden]down-> MinutesResponseRepository
+MeetingParticipantRepository -[hidden]down-> MinutesVersionAnswerRepository
+MeetingPollRepository -[hidden]down-> MinutesVersionRepository
+MinutesResponseRepository -[hidden]down-> OrganizationMemberRepository
+MinutesVersionAnswerRepository -[hidden]down-> PollVoteRepository
 @enduml

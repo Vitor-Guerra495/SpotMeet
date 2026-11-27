@@ -45,6 +45,17 @@ Alguns componentes têm complementos locais: reuniões usam `#ADB5EF` para acent
 
 Na tela **Perfil** de Ajustes, existem **Claro** e **Escuro**. A escolha tem prévia e só é persistida ao tocar em **Salvar Alterações**; sair do Perfil sem salvar pergunta se a pessoa quer salvar ou descartar, e descartar desfaz a prévia. Sem sessão, o ThemeContext inicia no escuro. Embora o tipo de preferência aceito pela API inclua `SYSTEM`, o aplicativo atual não oferece a opção Sistema nem acompanha automaticamente a aparência do aparelho.
 
+### 3.1. Telas implementadas nos temas claro e escuro
+
+Os exemplos abaixo comparam quatro telas reais do aplicativo nos temas claro e escuro, usando os tokens definidos em `ThemeContext.tsx`:
+
+| Tela | Tema claro | Tema escuro |
+|---|---|---|
+| Aba Reuniões | <img src="imagens/design/tema-claro-reunioes.png" alt="Aba Reuniões no tema claro" width="220"> | <img src="imagens/design/tema-escuro-reunioes.png" alt="Aba Reuniões no tema escuro" width="220"> |
+| Aba Organização (Entrar) | <img src="imagens/design/tema-claro-organizacoes.png" alt="Aba Organização no tema claro" width="220"> | <img src="imagens/design/tema-escuro-organizacoes.png" alt="Aba Organização no tema escuro" width="220"> |
+| Página Membros | <img src="imagens/design/tema-claro-membros.png" alt="Página Membros no tema claro" width="220"> | <img src="imagens/design/tema-escuro-membros.png" alt="Página Membros no tema escuro" width="220"> |
+| Página Perfil | <img src="imagens/design/tema-claro-perfil.png" alt="Página Perfil no tema claro" width="220"> | <img src="imagens/design/tema-escuro-perfil.png" alt="Página Perfil no tema escuro" width="220"> |
+
 ## 4. Tipografia e ícones
 
 Bree Serif pertence à arte da logo, não à fonte dos formulários. Os componentes inspecionados usam a fonte padrão nativa do React Native, sem definir uma família Roboto personalizada. A escala Roboto/Sans Serif da proposta anterior é referência histórica, não uma escala única aplicada a todas as telas.
@@ -83,18 +94,18 @@ O botão voltar do Android fecha primeiro o que está mais por dentro (folha, ja
 
 | Área | Conteúdo atual |
 |---|---|
-| Autenticação | Logo, cartão de formulário, campos com erros, senha com controle de visibilidade, regras de senha, código de seis dígitos e opção Servidor |
+| Autenticação | Logo, cartão de formulário, campos com erros, senha com controle de visibilidade, regras de senha (no login como lembrete abaixo do campo e, no cadastro, na recuperação e nos Ajustes, com conferência em tempo real), código de seis dígitos e opção Servidor |
 | Reuniões | Filtros Todas, Próximas e Passadas; Acontecendo agora, Próximas e Anteriores; bloco de data nos cartões; atalho Meu Relatório no topo; aviso de convites, atas e recusas e página Pendências; selos "Ata para aprovar", "1 recusou" (para quem preside) e "Só visualização" (reuniões que o líder da organização acompanha sem participar); botão de agendamento para quem preside comissão |
 | Formulário de reunião | Comissão, título, datas, horas, dia inteiro, frequência, modalidade, local/link, pauta, anexo, prioridade e seleção de convidados com busca |
-| Detalhe da reunião | Situação, prioridade, data e hora, recusas com o motivo no topo (para quem preside) ou o quadro "Só visualização", pauta/anexo, resposta ao convite com o motivo da recusa na largura do cartão, presença antes dos convidados, fotos ou iniciais, cartões Ata e Votações e ações do presidente |
-| Ata | Cartão com a situação (Rascunho, Em aprovação, Aprovada, Reprovada) e a ação de cada perfil; página de escrita com Assuntos tratados, Decisões tomadas e Observações; página de leitura com presentes e ausentes; Aprovar com confirmação e Reprovar com motivo; respostas com nome e motivo para o presidente |
-| Votações | Lista com selo Aberta ou Encerrada; página Abrir votação com pergunta e descrição; opções Sim, Não e Abstenção (com justificativa opcional) e confirmação do voto; contagem ao vivo para o presidente e resultado nominal com barras e porcentagens depois de encerrada |
+| Detalhe da reunião | Abas Detalhes, Presença, Votações (com a reunião em andamento ou encerrada) e Ata (com a reunião encerrada) logo abaixo do cabeçalho; embaixo delas, em todas as abas, a situação, a prioridade, o título e a comissão. Detalhes: recusas com o motivo no topo (para quem preside) ou o quadro "Só visualização", data e hora, pauta/anexo, o cartão "Seu convite" com o motivo da recusa na largura do cartão e as ações do presidente (Editar, Encerrar, com a reunião em andamento, e Cancelar). Presença: o cartão de presença antes dos convidados, com fotos ou iniciais |
+| Ata | Cartão com a situação (Rascunho, Em aprovação, Aprovada, Reprovada, com data e hora do encerramento) e a ação de cada perfil; página de escrita com Assuntos tratados, Decisões tomadas, Observações e a opção "Aprovar a ata em caso de empate"; página de leitura com presentes e ausentes; Aprovar com confirmação e Reprovar com motivo (para quem registrou entrada, o presidente incluído); respostas com nome, horário ("Respondeu em ...") e motivo para o presidente; página "Versões anteriores" com rodadas reprovadas |
+| Votações | Lista com selo Aberta ou Encerrada; página Abrir votação com pergunta, descrição e as opções Votação secreta, Permitir trocar o voto e Mostrar resultado parcial; opções Sim, Não e Abstenção (com justificativa opcional, exceto na votação secreta), confirmação do voto e "Trocar Voto" quando a troca é permitida; cartão "Seu voto"; contagem ao vivo e votos com nome para o presidente na votação que não é secreta, resultado parcial para todos quando escolhido e resultado com barras e porcentagens depois de encerrada, com o nome de cada voto só na votação que não é secreta; botão "Exportar Votações em PDF" no fim do cartão quando há votações |
 | Organização | Minhas, Entrar (chave ou lista de organizações com busca) e Criar (com "Mostrar na lista de organizações"); membros (com o status de presença de cada um), solicitações, comissões com "Convidar integrantes", convites e ações de gestão conforme o papel e o estado da organização |
 | Ajustes | Menu com o cartão de foto, nome e e-mail (abre o Perfil), "Reuniões e ajuda" (Meu Relatório de Reuniões, Ajuda), "Conta" (Segurança), "Status de Presença" (Presente, Ausente e Ocupado, salvos no toque, sem página própria) e Sair da conta |
 | Perfil | Foto, nome, biografia, troca de e-mail e tema, com Salvar Alterações |
-| Segurança | Troca de senha e bloqueio biométrico opcional |
-| Meu Relatório | Totais de reuniões, horas e comissões; filtros de período (Este mês, Últimos 3 meses, Este ano, Todo o período, Escolher as datas) e de comissão em botões na própria tela; reuniões agrupadas por mês, com "Saída não registrada" quando falta a saída |
-| Ajuda | Busca por palavra, tópicos agrupados em cinco perfis e página do tópico com passo a passo, destaque e "Veja também", sem imagens |
+| Segurança | Troca de senha com a senha atual ou, pelo link "Receber código por e-mail" (para quem entrou com o Google ou esqueceu a senha), com o código de seis dígitos enviado ao e-mail da conta; bloqueio biométrico opcional; bloco "Excluir conta", confirmado com a palavra EXCLUIR e o botão "Excluir minha conta" |
+| Meu Relatório | Quadro "Onde você participa" (organizações aprovadas e comissões ativas, com o papel); totais de reuniões, horas e comissões; filtros de período (Este mês, Últimos 3 meses, Este ano, Todo o período, Escolher as datas), de organização e de comissão em botões na própria tela; reuniões agrupadas por mês, com a organização e a comissão, "Saída não registrada" quando falta a saída e "Ver reunião" para abrir a reunião |
+| Ajuda | Busca por palavra, tópicos agrupados por perfil (Primeiros Passos, Membro, Presidente da comissão e Líderes da organização, os dois últimos só para quem tem o papel), seção "Problemas e soluções" (visível também sem conexão), página do tópico com passo a passo, destaque e "Veja também", sem imagens, e botão "Baixar Manual em PDF" no fim da lista de perfis; nas telas administrativas, o botão "Ajuda" do cabeçalho abre só os tópicos do Administrador do sistema |
 | Administração | Aprovação e gestão das organizações, monitoramento/relatórios do sistema e controles com confirmação de ações críticas |
 
 A disponibilidade **Presente, Ausente ou Ocupado**, escolhida no grupo Status de Presença do menu de Ajustes, é uma preferência do usuário, vista pelos demais integrantes na página Membros da organização. Não é o registro de entrada ou saída em uma reunião. Nos Controles, as ações de subsistema oferecidas são Banco de dados e Recursos; o estado da Rede é consultado no Monitoramento.
@@ -103,10 +114,11 @@ A disponibilidade **Presente, Ausente ou Ocupado**, escolhida no grupo Status de
 
 - [FormField](<../SpotMeetApp/src/components/forms/FormField.tsx>): rótulo em maiúsculas, indicação de obrigatório, borda de foco ou erro, mensagem junto ao campo, contador "usados/limite" nos textos longos e cantos de 14 unidades.
 - [FormButton](<../SpotMeetApp/src/components/forms/FormButton.tsx>): ação primária preenchida ou secundária, indicador de carregamento e bloqueio durante a operação; altura mínima de 52, ou 48 no modo compacto de autenticação.
+- [PdfButton](<../SpotMeetApp/src/components/ui/PdfButton.tsx>): botão secundário das exportações em PDF, com indicador de carregamento próprio, bloqueio contra duplo toque e linha de erro abaixo do botão.
 - Reuniões: cartões com raio 16, borda e espaçamento; folhas inferiores com cantos superiores de raio 24; botão flutuante de agendamento de 60 por 60 e raio 20. Não se aplica uma elevação fixa de 2 a todos os cartões.
 - [DateTimeField](<../SpotMeetApp/src/components/meetings/DateTimeField.tsx>): no Android abre o diálogo nativo; no iOS usa seletor de calendário ou hora dentro de uma folha, com Concluir e Cancelar.
 - [UserAvatar](<../SpotMeetApp/src/components/profile/UserAvatar.tsx>): foto autorizada ou iniciais quando não há imagem disponível.
-- [ToastHost](<../SpotMeetApp/src/components/ui/ToastHost.tsx>) e [ConfirmationHost](<../SpotMeetApp/src/components/ui/ConfirmationHost.tsx>): avisos locais no topo, que somem sozinhos em 3,5 segundos e deixam o toque passar para o que está atrás, e diálogos de confirmação. Esses avisos não são notificações push nem uma central de notificações.
+- [ToastHost](<../SpotMeetApp/src/components/ui/ToastHost.tsx>) e [ConfirmationHost](<../SpotMeetApp/src/components/ui/ConfirmationHost.tsx>): avisos locais no topo, que somem sozinhos em 3,5 segundos ou quando a pessoa toca no cartão ou o arrasta para cima ou para o lado, sem bloquear os toques no restante da tela, e diálogos de confirmação. Esses avisos não são notificações push nem uma central de notificações.
 
 ### 6.2. Situação e presença das reuniões
 
@@ -121,7 +133,7 @@ Os selos combinam texto, ícone e cor, com fundo translúcido da cor corresponde
 | Prioridade Alta | Atenção do tema |
 | Prioridade Baixa ou Média | Texto secundário do tema |
 
-Em Acontecendo agora, as ações de presença ficam no cartão. No detalhe, o cartão Presença permite entrada, saída e acesso à lista conforme a situação e o papel. O presidente pode registrar para convidados e gerar a lista; os demais a consultam depois de gerada. Cada ocorrência de uma série tem convite e presença próprios. Editar ou cancelar afeta só a data escolhida, não a série inteira. Depois que a ata é enviada, o detalhe esconde "Limpar registros" e avisa que a presença não pode mais ser corrigida.
+Em Acontecendo agora, as ações de presença ficam no cartão. No detalhe, a aba Presença permite entrada, saída e acesso à lista conforme a situação e o papel. O presidente pode registrar para convidados e gerar a lista; os demais a consultam depois de gerada. Cada ocorrência de uma série tem convite e presença próprios. Editar ou cancelar afeta só a data escolhida, não a série inteira. Depois que a ata é enviada, o detalhe esconde "Limpar registros" e avisa que a presença não pode mais ser corrigida.
 
 ### 6.3. Cores da ata e das votações
 
@@ -150,7 +162,7 @@ O login com Google está implementado apenas no Android com módulo nativo e pac
 
 As telas de ata, votação, Meu Relatório, Ajuda e o menu de Ajustes seguem o design feito pela equipe para o Incremento 3, com estas diferenças:
 
-- a justificativa da abstenção aparece logo abaixo das opções, e não numa tela à parte;
+- a justificativa da abstenção, que não existe na votação secreta, aparece logo abaixo das opções, e não numa tela à parte;
 - os filtros do relatório são botões na própria tela, e não uma folha que abre por cima;
 - Aprovar a ata pede confirmação, porque a resposta não pode ser trocada;
 - quem não é presidente também pode ler a ata reprovada;

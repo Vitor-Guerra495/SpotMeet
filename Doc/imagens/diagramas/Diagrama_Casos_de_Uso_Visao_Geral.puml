@@ -1,0 +1,105 @@
+@startuml Diagrama_Casos_de_Uso_Visao_Geral
+!pragma layout smetana
+title
+SpotMeet - Visão geral dos casos de uso: atores e áreas
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 130
+
+actor "Visitante" as Visitante #F0EAF7
+actor "Usuário" as Usuario #EAF2FA
+actor "Administrador\ndo sistema" as Admin #FFF1DF
+rectangle "SpotMeet" as Box0 {
+  rectangle "Cadastro de usuário\nRF01 a RF05\nUC01 a UC18 (seção 4.2)" as Area0 #FFFFFF
+  rectangle "Cadastro de organização\nRF06 a RF08\nUC19 a UC29 (seção 4.3)" as Area1 #FFFFFF
+  rectangle "Cadastro de comissão\nRF09 a RF13\nUC30 a UC41 (seção 4.4)" as Area2 #FFFFFF
+  rectangle "Configurações de usuário\nRF14 a RF18, RF36 e RF50\nUC42 a UC55 (seção 4.5)" as Area3 #FFFFFF
+  rectangle "Informações do sistema\nRF19 a RF23\nUC56 a UC64 (seção 4.6)" as Area4 #FFFFFF
+  rectangle "Reuniões e lista de presença\nRF24 a RF35 e RF49\nUC65 a UC89 (seção 4.7)" as Area5 #FFFFFF
+  rectangle "Ata de reunião\nRF37 a RF42\nUC90 a UC99 (seção 4.8)" as Area6 #FFFFFF
+  rectangle "Votação em reunião\nRF43 a RF46\nUC100 a UC108 (seção 4.9)" as Area7 #FFFFFF
+  rectangle "Relatório individual\nRF47\nUC109 a UC114 (seção 4.10)" as Area8 #FFFFFF
+  rectangle "Manual de utilização\nRF48\nUC115 a UC118 (seção 4.11)" as Area9 #FFFFFF
+  label " " as Pin0
+  label " " as Pin1
+  label " " as Pin2
+  label " " as Pin3
+  label " " as Pin4
+  label " " as Pin5
+  label " " as Pin6
+  label " " as Pin7
+  label " " as Pin8
+  label " " as Pin9
+  label " " as Pin10
+}
+
+Visitante <|- Admin
+Visitante <|- Usuario
+Visitante -[#6B4E9B]- Area0
+Usuario -[#3B6EA5]- Area0
+Admin -[#9A5B13]- Area0
+Usuario -[#3B6EA5]- Area1
+Admin -[#9A5B13]- Area1
+Usuario -[#3B6EA5]- Area2
+Visitante -[#6B4E9B]- Area3
+Usuario -[#3B6EA5]- Area3
+Admin -[#9A5B13]- Area3
+Visitante -[#6B4E9B]- Area4
+Admin -[#9A5B13]- Area4
+Usuario -[#3B6EA5]- Area5
+Usuario -[#3B6EA5]- Area6
+Usuario -[#3B6EA5]- Area7
+Usuario -[#3B6EA5]- Area8
+Usuario -[#3B6EA5]- Area9
+Admin -[#9A5B13]- Area9
+Area0 -[hidden]- Pin0
+Area0 -[hidden]- Pin0
+Area0 -[hidden]- Pin1
+Area0 -[hidden]- Pin1
+Area1 -[hidden]- Pin1
+Area1 -[hidden]- Pin1
+Area1 -[hidden]- Pin2
+Area1 -[hidden]- Pin2
+Area2 -[hidden]- Pin2
+Area2 -[hidden]- Pin2
+Area2 -[hidden]- Pin3
+Area2 -[hidden]- Pin3
+Area3 -[hidden]- Pin3
+Area3 -[hidden]- Pin3
+Area3 -[hidden]- Pin4
+Area3 -[hidden]- Pin4
+Area4 -[hidden]- Pin4
+Area4 -[hidden]- Pin4
+Area4 -[hidden]- Pin5
+Area4 -[hidden]- Pin5
+Area5 -[hidden]- Pin5
+Area5 -[hidden]- Pin5
+Area5 -[hidden]- Pin6
+Area5 -[hidden]- Pin6
+Area6 -[hidden]- Pin6
+Area6 -[hidden]- Pin6
+Area6 -[hidden]- Pin7
+Area6 -[hidden]- Pin7
+Area7 -[hidden]- Pin7
+Area7 -[hidden]- Pin7
+Area7 -[hidden]- Pin8
+Area7 -[hidden]- Pin8
+Area8 -[hidden]- Pin8
+Area8 -[hidden]- Pin8
+Area8 -[hidden]- Pin9
+Area8 -[hidden]- Pin9
+Area9 -[hidden]- Pin9
+Area9 -[hidden]- Pin9
+Area9 -[hidden]- Pin10
+Area9 -[hidden]- Pin10
+legend bottom left
+<color:#6B4E9B>Linha roxa: Visitante.</color> <color:#3B6EA5>Linha azul: Usuário.</color> <color:#9A5B13>Linha marrom: Administrador do sistema.</color>
+Seta de ponta vazada: herança. O Usuário e o Administrador do sistema
+são Visitantes que entraram e também fazem o que o Visitante faz.
+Cada caixa é uma área de casos de uso, detalhada no diagrama e na tabela da seção indicada.
+A linha liga o ator às áreas em que ele participa de pelo menos um caso de uso.
+endlegend
+@enduml

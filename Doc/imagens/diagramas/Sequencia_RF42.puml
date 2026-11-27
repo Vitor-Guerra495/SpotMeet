@@ -15,6 +15,7 @@ participant ":MeetingsScreen" as Tela
 participant ":MinutesSection" as Ata
 participant ":apiRequest" as Api
 participant ":minutes" as Min
+participant ":meetingTabs" as Abas
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -26,6 +27,8 @@ participant ":MeetingAccess" as Acc
 participant ":MeetingParticipantRepository" as PartRepo
 participant ":MeetingMinutesRepository" as MinRepo
 participant ":MinutesResponseRepository" as RespRepo
+participant ":MinutesVersionRepository" as VerRepo
+participant ":MinutesVersionAnswerRepository" as AnsRepo
 participant ":MinutesResponseDTO" as DTO
 participant ":MeetingResponseDTO" as RDTO
 participant ":GlobalExceptionHandler" as Handler
@@ -45,7 +48,7 @@ group Atas para responder na aba "Reuniões" (a cada 10 s e depois de cada alter
   MinRepo --> Acc : List<MeetingMinutes>
   Acc -> RespRepo : findByMinutesIdInAndUserId(inApproval, viewer.getId())
   RespRepo --> Acc : List<MinutesResponse>
-  note right of Acc : inApproval são as atas IN_APPROVAL; toAnswer é verdadeiro quando a ata está em aprovação,\no usuário registrou entrada, não escreveu a ata e ainda não respondeu
+  note right of Acc : inApproval são as atas IN_APPROVAL; toAnswer é verdadeiro quando a ata está em aprovação,\no usuário registrou entrada (o presidente também) e ainda não respondeu
   loop cada reunião m
     Acc -> RDTO : from(m, participants, viewer.getId(), includeParticipants, now)
     RDTO --> Acc : MeetingResponseDTO dto
@@ -61,14 +64,23 @@ group Atas para responder na aba "Reuniões" (a cada 10 s e depois de cada alter
     Tela --> U : página "Pendências": "ATAS PARA RESPONDER (N)" ("Toque em uma ata para ler e aprovar ou reprovar.")\ne "CONVITES PARA RESPONDER (N)"
     U -> Tela : tocar numa ata
     Tela -> Tela : openMinutes(meeting)
-    note right of Tela : abre o detalhe já na página "Ata da reunião" (RF39)
+    note right of Tela : abre a reunião na aba "Ata", já na página "Ata da reunião" (RF39)
   end
 end
 
-group Cartão "Ata" no detalhe da reunião
-  U -> Tela : tocar no cartão de uma reunião não cancelada
+group Aba "Ata" da reunião encerrada
+  U -> Tela : tocar no cartão de uma reunião encerrada
   Tela -> Tela : openDetail(meeting)
-  note right of Tela : o detalhe (GET /api/meetings/{meetingId}, RF28) também passa por\nMeetingAccess.detail e traz minutesStatus e minutesToAnswer;\na folha renderiza MinutesSection com page 'card' (nada, se a reunião foi cancelada)
+  note right of Tela : o detalhe (GET /api/meetings/{meetingId}, RF28) também passa por\nMeetingAccess.detail e traz minutesStatus e minutesToAnswer
+  Tela -> Tela : renderTabs(meeting)
+  Tela -> Abas : meetingTabs(meeting.status)
+  Abas --> Tela : MeetingTab[]
+  note right of Abas : só ENDED tem a aba "Ata"; a agendada, a em andamento e a cancelada\nnão têm a aba e não consultam a ata
+  Tela -> Abas : pendingMinutes(meeting, president)
+  Abas --> Tela : number
+  note right of Abas : 1 quando a ata espera a pessoa: para o presidente, sem ata, com rascunho, reprovada\nou esperando a resposta dele; para os demais, minutesToAnswer verdadeiro;\no leitor de tela lê "Ata, 1 pendência"
+  Tela -> Tela : renderDetail(meeting)
+  note right of Tela : as abas ficam montadas e só a escolhida aparece: MinutesSection (page 'card')\nconsulta a ata mesmo antes de a aba "Ata" ser escolhida, e trocar de aba não consulta de novo
   Ata -> Api : apiRequest(token, path)
   note right of Api : path é /meetings/{meetingId}/minutes;\na consulta se repete a cada atualização do detalhe
   Api -> Filtro : GET /api/meetings/{meetingId}/minutes
@@ -90,36 +102,78 @@ group Cartão "Ata" no detalhe da reunião
     opt a reunião tem ata
       Svc -> RespRepo : findByMinutesIdOrderByRespondedAtAsc(minutes.getId())
       RespRepo --> Svc : List<MinutesResponse>
+      Svc -> VerRepo : findByMinutesIdOrderByNumberAsc(minutes.getId())
+      VerRepo --> Svc : List<MinutesVersion>
+      opt a ata tem versões reprovadas
+        Svc -> AnsRepo : findByVersionIdInOrderByRespondedAtAsc(versionIds)
+        AnsRepo --> Svc : List<MinutesVersionAnswer>
+        note right of AnsRepo : versionIds são os ids das versões lidas
+      end
     end
     Svc -> Acc : isPresident(viewer, meeting.getCommittee())
     Acc --> Svc : boolean
-    Svc -> DTO : from(meetingId, minutes, participants, responses, viewerId, president)
-    note right of DTO : argumentos com os nomes dos parâmetros de from; president é o valor de isPresident.\npresent: convidados com enteredAt; absent: os demais.\nO texto do rascunho só vai ao presidente; answers só ao presidente;\nquem escreveu não entra na contagem nem responde
+    Svc -> DTO : from(meetingId, minutes, participants, responses, versions, versionAnswers, viewerId, president)
+    note right of DTO : argumentos com os nomes dos parâmetros de from; president é o valor de isPresident.\npresent: convidados com enteredAt; absent: os demais.\nO texto do rascunho só vai ao presidente; answers só ao presidente;\no presidente presente entra na contagem e responde; tieApproves traz a regra do empate;\nversions traz as versões reprovadas, com a resposta de cada pessoa só para o presidente
     DTO --> Svc : MinutesResponseDTO
     Svc --> Ctrl : MinutesResponseDTO
     Ctrl --> Api : 200 MinutesResponseDTO
     Api --> Ata : ApiResult
     Ata -> Min : readMinutes(data)
     Min --> Ata : Minutes
-    Ata --> U : cartão "Ata" com a situação ("Sem ata", "Rascunho", "Em aprovação", "Aprovada" ou "Reprovada"),\no texto do perfil e a ação ("Ver Ata", "Aprovar ou Reprovar", "Escrever Ata", "Editar Ata",\n"Acompanhar Aprovação" ou "Corrigir e Reenviar")
+    U -> Tela : tocar na aba "Ata"
+    Tela -> Tela : setTab(name)
+    Ata --> U : aba "Ata" com a situação ("Sem ata", "Rascunho", "Em aprovação", "Aprovada" ou "Reprovada"),\no texto do perfil e a ação ("Ver Ata", "Aprovar ou Reprovar", "Escrever Ata", "Editar Ata",\n"Acompanhar Aprovação" ou "Corrigir e Reenviar")
   else sem vínculo ativo e não é líder da organização
     Svc --> Ctrl : SecurityException
     Ctrl --> Handler : exceção propagada
     Handler --> Api : 403 {message}
     Api --> Ata : ApiResult (mensagem do erro)
-    Ata --> U : "Não foi possível carregar a ata." (reunião encerrada)
+    Ata --> U : "Não foi possível carregar a ata." na aba "Ata" (sem leitura anterior)
   end
   deactivate Svc
 end
 
 group Ler a ata
-  U -> Ata : tocar em "Ver Ata" no cartão "Ata"
+  U -> Ata : tocar em "Ver Ata" na aba "Ata"
   Ata -> Ata : open("minutes-read")
   Ata -> Tela : openPage(page)
   note right of Tela : setView('minutes-read'): página "Ata da reunião"
   Ata -> Min : formatMoment(value)
   Min --> Ata : string
-  note right of Min : "30 de outubro, às 11:20", para "Enviada em" e "Aprovada em"
-  Ata --> U : situação, título, "Comissão ... · escrita por ...", data e horário, "Enviada em ...",\n"ASSUNTOS TRATADOS", "DECISÕES TOMADAS" (numeradas), "OBSERVAÇÕES",\n"PRESENTES (N)" e "AUSENTES (N)"; quem não registrou entrada vê\n"Você não registrou entrada nesta reunião, então só pode ler a ata."
+  note right of Min : "30 de outubro, às 11:20", para "Enviada em", "Aprovada em" e "Reprovada em"
+  Ata --> U : situação, título, "Comissão ... · escrita por ...", data e horário, "Enviada em ...",\n"Aprovada em ..." ou "Reprovada em ..." na ata encerrada,\n"ASSUNTOS TRATADOS", "DECISÕES TOMADAS" (numeradas), "OBSERVAÇÕES",\n"PRESENTES (N)" e "AUSENTES (N)"; quem não registrou entrada vê\n"Você não registrou entrada nesta reunião, então só pode ler a ata.";\ncom versões reprovadas, o botão "Versões anteriores (N)"
+end
+
+group Consultar as versões reprovadas
+  U -> Ata : tocar em "Versões anteriores (N)" na página "Ata da reunião" ou "Aprovação da ata"
+  Ata -> Tela : openPage(page)
+  note right of Tela : page é 'minutes-versions': setView('minutes-versions')
+  Tela -> Ata : minutesTitle(page, status)
+  Ata --> Tela : "Versões anteriores"
+  loop cada versão, da mais recente para a mais antiga
+    Ata -> Ata : versionCard(version)
+    Ata -> Min : formatMoment(value)
+    Min --> Ata : string
+    Ata -> Min : countText(version)
+    Min --> Ata : string
+    Ata -> Min : rejectionText(version)
+    Min --> Ata : string
+  end
+  Ata --> U : "Cada versão foi reprovada e substituída pelo texto corrigido. A ata atual fica em Ver Ata.";\num cartão por versão: "Versão N", o selo "Reprovada", "Enviada em ... Reprovada em ... Substituída em ...",\na contagem, a razão da reprovação e o texto; o presidente vê "RESPOSTAS (N)" com o horário e o motivo\nde cada resposta; os demais veem "Você aprovou esta versão em ..." (ou "reprovou") quando responderam;\ne o botão "Voltar"
+  U -> Ata : tocar em "Voltar"
+  Ata -> Tela : openPage(page)
+  note right of Tela : page é 'minutes-read': volta à página "Ata da reunião"
+end
+
+group Voltar
+  U -> Tela : tocar na seta do cabeçalho ("Voltar à reunião") ou no botão voltar do Android
+  Tela -> Tela : back()
+  Tela -> Abas : tabOfPage(view)
+  Abas --> Tela : MeetingTab
+  note right of Abas : as páginas da ata (minutes-*) voltam à aba "Ata"
+  Tela -> Tela : setTab(tab)
+  Tela -> Tela : setView('detail')
+  note right of Tela : tab é o valor devolvido por tabOfPage
+  Tela --> U : aba "Ata"; nela, a seta ("Voltar a Detalhes") e o voltar do Android levam a "Detalhes",\ne em "Detalhes" o voltar fecha a reunião; o X ("Fechar reunião") fecha de qualquer lugar
 end
 @enduml

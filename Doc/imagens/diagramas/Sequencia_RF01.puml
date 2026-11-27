@@ -9,7 +9,7 @@ skinparam responseMessageBelowArrow true
 skinparam maxMessageSize 280
 autonumber "<b>0"
 
-actor "Usuário" as U
+actor "Visitante" as U
 box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":AuthScreen" as Tela
 participant ":AuthContext" as Ctx
@@ -29,8 +29,8 @@ end box
 note over AuditRepo : details representa simbolicamente o parâmetro textual de AuditLog,\ncom a solicitação de cadastro, ativação ou reenvio e o e-mail da conta; não é uma variável local.
 
 group Cadastrar a conta
-  U -> Tela : preencher "Nome completo", "E-mail" e "Senha" e tocar em "Criar Conta"
-  note right of Tela : handleRegister confere os campos antes de enviar:\nnome de 2 a 100 caracteres, e-mail válido e senha com\n6 ou mais caracteres, maiúscula, minúscula e número
+  U -> Tela : preencher "Nome completo", "E-mail", "Senha" e "Confirmar senha" e tocar em "Criar Conta"
+  note right of Tela : handleRegister confere os campos antes de enviar:\nnome de 2 a 100 caracteres, e-mail válido, senha com\n6 ou mais caracteres, maiúscula, minúscula e número\ne confirmação igual à senha (a confirmação não é enviada)
   Tela -> Ctrl : POST /api/auth/register (RegisterRequestDTO)
   activate Ctrl
   note over Ctrl, Svc : Bean Validation (@Valid) recusa dados fora das regras antes do método:\n:GlobalExceptionHandler responde 400 {message, errors}

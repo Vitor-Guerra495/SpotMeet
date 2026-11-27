@@ -25,6 +25,8 @@ participant ":Meeting" as Meeting
 participant ":MeetingMinutesRepository" as MinRepo
 participant ":MeetingParticipantRepository" as PartRepo
 participant ":MinutesResponseRepository" as RespRepo
+participant ":MinutesVersionRepository" as VerRepo
+participant ":MinutesVersionAnswerRepository" as AnsRepo
 participant ":MeetingText" as Txt
 participant ":EmailService" as Mail
 participant ":AuditLogRepository" as AuditRepo
@@ -33,14 +35,14 @@ end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
 group Abrir a correção
-  U -> Ata : tocar em "Corrigir e Reenviar" no cartão "Ata" (Reprovada) ou na página "Aprovação da ata"
+  U -> Ata : tocar em "Corrigir e Reenviar" na aba "Ata" (Reprovada, com o número 1) ou na página "Aprovação da ata"
   Ata -> Ata : open("minutes-write")
   Ata -> Tela : openPage(page)
   Tela -> Ata : minutesTitle(page, status)
   Ata --> Tela : "Corrigir ata"
   note right of Tela : status é minutesStatus do detalhe (REJECTED)
   note over Ata, Min : os motivos vêm de answers, que só o presidente recebe em GET /api/meetings/{meetingId}/minutes (RF42);\nos campos recebem o texto enviado na rodada anterior
-  Ata --> U : página "Corrigir ata": "A ata foi reprovada. Motivos:" com "nome: motivo",\n"Ao reenviar, a contagem de aprovações recomeça.", os campos, presentes e ausentes,\n"A ata continua Reprovada até você reenviar." e "Reenviar para Aprovação" (sem "Salvar Rascunho")
+  Ata --> U : página "Corrigir ata": "A ata foi reprovada. Motivos:" com "nome: motivo",\n"Ao reenviar, a contagem de aprovações recomeça.", os campos, presentes e ausentes,\n"EMPATE NA APROVAÇÃO" com a regra da rodada reprovada, "A ata continua Reprovada até você reenviar." e "Reenviar para Aprovação" (sem "Salvar Rascunho")
 end
 
 group Reenviar para aprovação
@@ -48,10 +50,10 @@ group Reenviar para aprovação
   Ata -> Ata : submit()
   Ata -> Ata : validate()
   alt "Assuntos tratados" ou "Decisões tomadas" vazio
-    Ata --> U : "Registre os assuntos tratados." ou "Registre as decisões tomadas." abaixo do campo; nada é enviado
+    Ata --> U : "Registre os assuntos tratados." ou "Registre as decisões tomadas." abaixo do campo vazio\ne a primeira mensagem também acima dos botões; nada é enviado
   else campos obrigatórios preenchidos
     Ata -> Ata : send(path, "POST", body, "Ata enviada para aprovação", "As pessoas presentes foram avisadas por e-mail.")
-    note right of Ata : path é /meetings/{meetingId}/minutes/submit; body contém topics, decisions e notes
+    note right of Ata : path é /meetings/{meetingId}/minutes/submit; body contém topics, decisions, notes e tieApproves
     Ata -> Api : apiRequest(token, path, method, body)
     Api -> Filtro : POST /api/meetings/{meetingId}/minutes/submit (MinutesRequestDTO)
     Filtro -> Ctrl : submit(meetingId, dto, auth)
@@ -68,6 +70,22 @@ group Reenviar para aprovação
     Meeting --> Svc : MeetingStatus
     Svc -> MinRepo : findForUpdate(meetingId)
     MinRepo --> Svc : Optional<MeetingMinutes> (linha bloqueada)
+    note right of Svc : IN_APPROVAL: "A ata já está em aprovação."; APPROVED: "Uma ata aprovada não pode mais ser editada.";\nREJECTED: resend é verdadeiro, e a versão reprovada é guardada antes do texto corrigido
+    Svc -> Svc : keepRejectedVersion(minutes, meeting, now)
+    Svc -> RespRepo : findByMinutesIdOrderByRespondedAtAsc(minutes.getId())
+    RespRepo --> Svc : List<MinutesResponse>
+    Svc -> VerRepo : countByMinutesId(minutes.getId())
+    VerRepo --> Svc : long
+    Svc -> Svc : presentPeople(meeting)
+    Svc -> PartRepo : findByMeetingIdOrderByUserNameAsc(meeting.getId())
+    PartRepo --> Svc : List<MeetingParticipant>
+    note right of Svc : version é new MinutesVersion(minutes, number, now): copia topics, decisions, notes,\nsubmittedAt, closedAt e tieApproves da rodada reprovada; number é a contagem mais um;\nrecebe approvals, rejections e pending (presentes menos as respostas)
+    Svc -> VerRepo : save(version)
+    VerRepo --> Svc : MinutesVersion saved
+    loop cada response da rodada reprovada
+      Svc -> AnsRepo : save(new MinutesVersionAnswer(saved, response))
+    end
+    note right of AnsRepo : copia a pessoa, a decisão, o motivo e a data; se uma validação seguinte falhar,\na transação é desfeita e nenhuma versão fica guardada
     Svc -> Svc : applyText(minutes, dto)
     note right of Svc : topics nulo: "Registre os assuntos tratados.";\ndecisions nulo: "Registre as decisões tomadas."
     Svc -> Svc : presentPeople(meeting)
@@ -78,7 +96,7 @@ group Reenviar para aprovação
       note right of Svc : status REJECTED, então resend é verdadeiro
       Svc -> RespRepo : deleteByMinutesId(minutes.getId())
       note right of RespRepo : apaga as respostas da rodada anterior; a contagem recomeça do zero
-      note right of Svc : minutes recebe writtenBy = president, status IN_APPROVAL,\nupdatedAt e submittedAt = now e closedAt nulo
+      note right of Svc : minutes recebe writtenBy = president, status IN_APPROVAL,\nupdatedAt e submittedAt = now, closedAt nulo e a nova regra do empate (tieApproves)
       Svc -> MinRepo : save(minutes)
       Svc -> Txt : mail(meeting, MeetingService.appLink(meeting.getId()))
       Txt --> Svc : MeetingText.Mail
@@ -86,10 +104,11 @@ group Reenviar para aprovação
         Svc -> Mail : sendMinutesForApprovalEmail(reader.getEmail(), reader.getName(), mail, president.getName(), now)
       end
       note right of Mail : e-mail "Ata para aprovar: título da reunião";\nenvio assíncrono, depois do commit
-      Svc -> Acc : audit(president, "MEETING_MINUTES_RESUBMITTED", meeting, " | Pessoas avisadas: " + readers.size())
+      Svc -> Acc : audit(president, "MEETING_MINUTES_RESUBMITTED", meeting, " | Pessoas avisadas: " + readers.size() + " | Empate: " + rule)
+      note right of Acc : rule é "aprova" ou "reprova", conforme minutes.isTieApproves()
       Acc -> AuditRepo : save(new AuditLog(user, action, details))
       Svc -> Svc : view(meeting, president)
-      note right of Svc : monta o MinutesResponseDTO, como no RF42, sem respostas
+      note right of Svc : monta o MinutesResponseDTO, como no RF42, sem respostas e com a versão reprovada em versions
       Svc --> Ctrl : MinutesResponseDTO
       Ctrl --> Api : 200 MinutesResponseDTO
       Api --> Ata : ApiResult
@@ -98,8 +117,8 @@ group Reenviar para aprovação
       Ata --> U : aviso "Ata enviada para aprovação" (As pessoas presentes foram avisadas por e-mail.)
       Ata -> Tela : refreshDetail()
       Ata -> Tela : openPage(page)
-      note right of Tela : page é 'card': volta ao detalhe da reunião
-      Tela --> U : cartão "Ata" com "Em aprovação" e a contagem zerada;\ncada presente volta a ver o selo "Ata para aprovar"
+      note right of Tela : page é 'card': setView('detail'), e a aba escolhida continua "Ata"
+      Tela --> U : aba "Ata" com "Em aprovação" e a contagem zerada (com o número 1 só se o presidente registrou entrada);\nem "Ver Ata" e na "Aprovação da ata", o botão "Versões anteriores (N)" (RF42);\ncada presente volta a ver o selo "Ata para aprovar" e o número 1 na aba "Ata"
     else não é presidente, ata já em aprovação ou aprovada, texto incompleto ou ninguém além do presidente presente
       Svc --> Ctrl : SecurityException ou IllegalStateException
       Ctrl --> Handler : exceção propagada

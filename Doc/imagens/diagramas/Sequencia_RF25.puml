@@ -14,6 +14,7 @@ box "Aplicativo (SpotMeetApp)" #F4F6FF
 participant ":MeetingsScreen" as Tela
 participant ":MeetingForm" as Form
 participant ":FrequencySheet" as Freq
+participant ":confirmation" as Conf
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -46,6 +47,20 @@ opt reunião que se repete
 end
 U -> Form : preencher e tocar em "Agendar reunião"
 Form -> Form : submit()
+note right of Form : confere o título, o início no futuro, o término depois do início e o link;\ncom erro, mostra a mensagem no campo e não envia nada
+opt término em outro dia, sem dia inteiro
+  Form -> Conf : requestConfirmation(request)
+  note right of Conf : request tem o título "Conferir o horário", as duas datas e a duração, como em "A reunião começa\nquarta, 25 de novembro, às 15:02, e termina quinta, 26 de novembro, às 14:09 (23 h 07 min). Agendar assim?",\ne os botões "Corrigir" e "Agendar"
+  Conf --> U : confirmação "Conferir o horário"
+  break tocar em "Corrigir"
+    U -> Conf : tocar em "Corrigir"
+    Conf --> Form : fecha a confirmação; o formulário continua preenchido e nada é enviado
+  end
+  U -> Conf : tocar em "Agendar"
+  Conf -> Form : callback onConfirm
+end
+Form -> Form : send(values, committeeId, members)
+note right of Form : no dia inteiro e com o término no mesmo dia, submit chama send direto, sem a confirmação
 Form -> Tela : onSubmit(payload)
 note right of Form : payload representa o objeto MeetingPayload do callback onSubmit
 opt documento anexado à pauta
@@ -71,6 +86,7 @@ opt documento anexado à pauta
   FileCtrl --> Tela : 201 AttachmentDTO
 end
 Tela -> Filtro : POST /api/committees/{committeeId}/meetings (MeetingRequestDTO)
+note right of Tela : send usa fetchWithin (utils/apiRequest), que desiste depois de REQUEST_TIMEOUT_MS (30 s)
 alt corpo inválido (@Valid)
   note over Ctrl, Handler : O Spring MVC valida o corpo antes do controller;
   note right of Handler : MethodArgumentNotValidException é tratada pelo handler.
@@ -86,6 +102,10 @@ else corpo válido
   Svc -> Acc : requirePresident(president, committee)
   note right of Svc : antes de continuar, a organização deve estar aprovada;\ncaso contrário, IllegalStateException (409), sem gravar a reunião.
   Svc -> Svc : requireFutureStart(dto, now)
+  Svc -> Svc : range(dto)
+  Svc -> MeetRepo : existsByCommitteeIdAndTitleIgnoreCaseAndStartsAtAndEndsAtAndCanceledAtIsNull(committeeId, dto.getTitle(), range.start(), range.end())
+  MeetRepo --> Svc : boolean
+  note right of Svc : true quando a comissão já tem uma reunião não cancelada com o mesmo título\n(sem diferença de maiúsculas), início e término: IllegalStateException(DUPLICATE), 409\n"Já existe uma reunião desta comissão com o mesmo título e horário. Confira a lista de reuniões.";\nna série, vale para a primeira data
   Svc -> Svc : resolveInvitees(committeeId, president, dto.getInvitedUserIds())
   Svc -> FileSvc : resolve(dto.getAttachmentFileId(), committee, president, null)
   FileSvc --> Svc : MeetingFile
@@ -127,10 +147,18 @@ else corpo válido
     note right of Mail : mail é MeetingText.Mail; sender é o presidente recebido pelo helper.\nEnvio assíncrono, depois do commit, apenas sobre a primeira reunião da série.
     Svc --> Ctrl : MeetingResponseDTO
     Ctrl --> Tela : 201 MeetingResponseDTO
-    Tela --> U : aviso "Reunião agendada. Os convidados recebem um e-mail." e abre o detalhe
+    Tela --> U : aviso "Reunião agendada. Os convidados recebem um e-mail."
+    Tela -> Tela : openDetail(meeting)
+    note right of Tela : meeting é a reunião lida da resposta (readMeeting); o formulário fecha\ne o detalhe abre na aba "Detalhes"
     Tela -> Tela : load()
     note right of Tela : notifica a sincronização de reuniões e recarrega a lista
   end
   deactivate Svc
 end
+opt sem resposta do servidor em 30 s ou falha de conexão
+  Tela --> Form : "Sem resposta do servidor. Confira se a ação foi feita antes de tentar de novo." (NO_ANSWER)
+  Tela -> Tela : load()
+  note right of Tela : a reunião pode ter sido gravada mesmo assim: a lista lida de novo a mostra,\ne um novo envio da mesma reunião recebe o 409 da reunião repetida
+end
+note over U : requestConfirmation é do módulo utils/confirmation; o ConfirmationHost do formulário\napresenta o pedido e executa o callback onConfirm após a confirmação.
 @enduml

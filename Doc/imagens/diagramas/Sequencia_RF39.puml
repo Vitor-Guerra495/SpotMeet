@@ -16,6 +16,7 @@ participant ":MinutesSection" as Ata
 participant ":alerts" as Alertas
 participant ":apiRequest" as Api
 participant ":minutes" as Min
+participant ":meetingTabs" as Abas
 end box
 box "API (backend)" #F6FFF4
 participant ":JwtAuthFilter" as Filtro
@@ -29,13 +30,36 @@ participant ":AuditLogRepository" as AuditRepo
 participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
+note over U : quem registrou entrada responde, o presidente que escreveu a ata também
 
 group Abrir a ata para responder
-  U -> Tela : tocar numa ata em "ATAS PARA RESPONDER" (página "Pendências") ou em "Ver Ata" no aviso do topo
-  Tela -> Tela : openMinutes(meeting)
-  Tela -> Tela : openDetail(meeting)
-  note right of Tela : openMinutes abre o detalhe e chama setView('minutes-read');\npelo detalhe, o botão "Aprovar ou Reprovar" do cartão "Ata" leva à mesma página
-  note right of Ata : ao ser exibido, MinutesSection consulta a ata (path /meetings/{meetingId}/minutes)
+  alt pela página "Pendências" ou pelo aviso do topo
+    U -> Tela : tocar numa ata em "ATAS PARA RESPONDER" (página "Pendências") ou em "Ver Ata" no aviso do topo
+    Tela -> Tela : openMinutes(meeting)
+    Tela -> Tela : openDetail(meeting)
+    Tela -> Tela : setTab('minutes')
+    Tela -> Tela : setView('minutes-read')
+    note right of Tela : a reunião abre na aba "Ata", já na página "Ata da reunião"
+  else pela reunião com o selo "Ata para aprovar"
+    U -> Tela : abrir a reunião
+    Tela -> Tela : openDetail(meeting)
+    Tela -> Tela : renderTabs(meeting)
+    Tela -> Abas : pendingMinutes(meeting, president)
+    Abas --> Tela : number
+    note right of Abas : 1 quando minutesToAnswer é verdadeiro; o presidente também tem o número 1\nsem ata, com rascunho ou com a ata reprovada
+    Tela --> U : aba "Ata" com o número 1
+    U -> Tela : tocar na aba "Ata"
+    Tela -> Tela : setTab(name)
+    Ata --> U : "Você registrou entrada, então pode responder. A ata vale pela maioria de quem responder."\ne "Aprovar ou Reprovar"
+    U -> Ata : tocar em "Aprovar ou Reprovar"
+    Ata -> Ata : open("minutes-read")
+    Ata -> Tela : openPage(page)
+  else pela página "Aprovação da ata" (presidente que registrou entrada)
+    U -> Ata : tocar em "Aprovar ou Reprovar" na página "Aprovação da ata" (RF40)
+    Ata -> Tela : openPage(page)
+    note right of Tela : page é 'minutes-read'; o botão só aparece com canAnswer verdadeiro
+  end
+  note right of Ata : ao ser exibida, a página de MinutesSection consulta a ata (path /meetings/{meetingId}/minutes)
   Ata -> Api : apiRequest(token, path)
   Api -> Filtro : GET /api/meetings/{meetingId}/minutes
   Filtro -> Ctrl : getMinutes(meetingId, auth)
@@ -46,7 +70,9 @@ group Abrir a ata para responder
   Api --> Ata : ApiResult
   Ata -> Min : readMinutes(data)
   Min --> Ata : Minutes
-  Ata --> U : página "Ata da reunião" com o texto, presentes e ausentes,\n"Você registrou entrada, então pode responder. A ata vale pela maioria de quem responder."\ne os botões "Reprovar" e "Aprovar" (canAnswer verdadeiro)
+  Ata -> Min : tieRuleText(minutes.tieApproves)
+  Min --> Ata : string
+  Ata --> U : página "Ata da reunião" com o texto, presentes e ausentes,\n"Você registrou entrada, então pode responder. A ata vale pela maioria de quem responder."\ncom a regra do empate ("No empate, a ata é aprovada." ou "No empate, a ata é reprovada.")\ne os botões "Reprovar" e "Aprovar" (canAnswer verdadeiro)
 end
 
 group Escolher a resposta
@@ -90,7 +116,7 @@ group Gravar a resposta
   note right of Acc : integrante ativo da comissão ou líder da organização; senão, SecurityException
   Svc -> MinRepo : findForUpdate(meetingId)
   MinRepo --> Svc : Optional<MeetingMinutes> (linha bloqueada)
-  note right of Svc : só segue com status IN_APPROVAL: "A ata não está em aprovação.";\nquem escreveu: "Você não responde à sua própria ata."
+  note right of Svc : só segue com status IN_APPROVAL: "A ata não está em aprovação.";\no presidente que escreveu a ata também responde
   Svc -> PartRepo : findByMeetingIdAndUserId(meetingId, user.getId())
   PartRepo --> Svc : Optional<MeetingParticipant>
   note right of Svc : sem enteredAt: "Só quem registrou entrada na reunião pode responder à ata."
@@ -99,7 +125,7 @@ group Gravar a resposta
   note right of Svc : já respondeu: "Você já respondeu a esta ata."
   Svc -> Acc : clean(dto.getReason())
   Acc --> Svc : String ou null
-  alt ata em aprovação, não escreveu, tem entrada, ainda não respondeu e, na reprovação, informou o motivo
+  alt ata em aprovação, tem entrada (o presidente também), ainda não respondeu e, na reprovação, informou o motivo
     Svc -> RespRepo : save(new MinutesResponse(minutes, user, approved, reason, respondedAt))
     note right of RespRepo : reason fica nulo na aprovação; respondedAt é o momento atual;\na restrição uq_minutes_response impede duas respostas da mesma pessoa
     Svc -> Acc : audit(user, "MEETING_MINUTES_APPROVED_BY_MEMBER", meeting, "")
@@ -118,8 +144,8 @@ group Gravar a resposta
       Ata -> Tela : openPage(page)
       note right of Tela : page é 'minutes-read'; o motivo digitado é limpo
     end
-    Ata --> U : quadro "Você aprovou esta ata" ou "Você reprovou esta ata", com "Respondida em ..."\ne, na reprovação, "SEU MOTIVO"; na lista, o selo "Ata para aprovar" deixa de aparecer
-  else sem acesso, ata fora de aprovação, quem escreveu, sem entrada, já respondeu ou reprovação sem motivo
+    Ata --> U : quadro "Você aprovou esta ata" ou "Você reprovou esta ata", com "Respondida em ...",\n"Para ver as respostas e encerrar, toque em Acompanhar Aprovação." (presidente) ou, para os demais, "O presidente encerra a aprovação e você recebe o resultado por e-mail." (aprovação) ou "O presidente vê o motivo, corrige a ata e envia de novo." (reprovação); na reprovação, "SEU MOTIVO";\nna lista, o selo "Ata para aprovar" deixa de aparecer, e a aba "Ata" fica sem o número
+  else sem acesso, ata fora de aprovação, sem entrada, já respondeu ou reprovação sem motivo
     Svc --> Ctrl : SecurityException ou IllegalStateException
     Ctrl --> Handler : exceção propagada
     Handler --> Api : 403 ou 409 {message}

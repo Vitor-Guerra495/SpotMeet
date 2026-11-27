@@ -29,7 +29,9 @@ participant ":GlobalExceptionHandler" as Handler
 end box
 note over AuditRepo : user e action são os parâmetros recebidos por MeetingAccess.audit;\ndetails representa simbolicamente o texto formado com reunião, comissão e extra.
 
-U -> Tela : abrir a reunião em andamento ou encerrada e tocar em "Gerar lista de presença" no cartão "Presença"\n(ou em "Gerar a lista de novo")
+U -> Tela : abrir a reunião em andamento ou encerrada, ir à aba "Presença" e tocar em "Gerar lista de presença"\nno cartão "Presença" (ou em "Gerar a lista de novo")
+note right of Tela : no cartão de "Acontecendo agora", "Gerar lista de presença" só abre a reunião na aba "Presença"
+Tela -> Tela : generateList(meeting)
 Tela --> U : confirmação "Gerar lista de presença" (a lista usa os registros de agora)
 U -> Tela : confirmar com "Gerar"
 Tela -> Filtro : POST /api/meetings/{meetingId}/attendance-list
@@ -65,6 +67,7 @@ alt presidente e reunião em andamento ou encerrada
   Tela -> Tela : setView('list')
   note right of Tela : renderiza AttendanceListView com list; notifica a sincronização de reuniões
   Lista --> U : presentes, ausentes e uma linha por convidado
+  note right of Tela : a seta "Voltar à reunião" e o botão voltar do Android voltam à aba "Presença"
   Tela -> Tela : load()
 else não é presidente, reunião cancelada ou ainda não iniciada
   Svc --> Ctrl : SecurityException, IllegalStateException ou IllegalArgumentException

@@ -1,0 +1,75 @@
+@startuml Diagrama_Casos_de_Uso_Administracao
+!pragma layout smetana
+title
+SpotMeet - Casos de uso: Informações do Sistema
+end title
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 30
+
+actor "Visitante" as Visitante #F0EAF7
+actor "Usuário" as Usuario #EAF2FA
+actor "Administrador\ndo sistema" as Admin #FFF1DF
+rectangle "SpotMeet" as Box0 {
+  usecase "UC57 [Visitante]\nAbrir o aplicativo e localizar\no servidor" as UC57 #F0EAF7
+  usecase "UC58 [Visitante]\nConfigurar o endereço do\nservidor" as UC58 #F0EAF7
+  usecase "UC59 [Visitante]\nAtualizar o aplicativo Android" as UC59 #F0EAF7
+  usecase "UC56 [Administrador]\nIniciar o servidor" as UC56 #FFF1DF
+  usecase "UC60 [Administrador]\nConsultar o status do sistema" as UC60 #FFF1DF
+  usecase "UC61 [Administrador]\nConsultar os detalhes de\nbanco, API e recursos" as UC61 #FFF1DF
+  usecase "UC62 [Administrador]\nConsultar os relatórios" as UC62 #FFF1DF
+  usecase "UC63 [Administrador]\nReiniciar um subsistema" as UC63 #FFF1DF
+  usecase "UC64 [Administrador]\nResetar o sistema" as UC64 #FFF1DF
+  label " " as Pin0
+  label " " as Pin1
+  label " " as Pin2
+  label " " as Pin3
+  label " " as Pin4
+  label " " as Pin5
+  label " " as Pin6
+  label " " as Pin7
+  label " " as Pin8
+  label " " as Pin9
+}
+
+Visitante <|- Admin
+Visitante <|- Usuario
+Visitante -[#6B4E9B]- UC57
+Visitante -[#6B4E9B]- UC58
+Visitante -[#6B4E9B]- UC59
+Admin -[#9A5B13]- UC56
+Admin -[#9A5B13]- UC60
+Admin -[#9A5B13]- UC61
+Admin -[#9A5B13]- UC62
+Admin -[#9A5B13]- UC63
+Admin -[#9A5B13]- UC64
+UC57 -[hidden]- Pin0
+UC57 -[hidden]- Pin1
+UC58 -[hidden]- Pin1
+UC58 -[hidden]- Pin2
+UC59 -[hidden]- Pin2
+UC59 -[hidden]- Pin3
+UC56 -[hidden]- Pin3
+UC56 -[hidden]- Pin4
+UC60 -[hidden]- Pin4
+UC60 -[hidden]- Pin5
+UC61 -[hidden]- Pin5
+UC61 -[hidden]- Pin6
+UC62 -[hidden]- Pin6
+UC62 -[hidden]- Pin7
+UC63 -[hidden]- Pin7
+UC63 -[hidden]- Pin8
+UC64 -[hidden]- Pin8
+UC64 -[hidden]- Pin9
+legend bottom left
+O rótulo entre colchetes identifica quem participa do caso:
+| <back:#F0EAF7>[Visitante]</back> | Visitante |
+| <back:#FFF1DF>[Administrador]</back> | Administrador do sistema |
+<color:#6B4E9B>Linha roxa: Visitante.</color> <color:#3B6EA5>Linha azul: Usuário.</color> <color:#9A5B13>Linha marrom: Administrador do sistema.</color>
+Seta de ponta vazada: herança. O Usuário e o Administrador do sistema
+são Visitantes que entraram e também fazem o que o Visitante faz.
+Os papéis e as condições de acesso constam nas tabelas de casos de uso.
+endlegend
+@enduml
