@@ -9,6 +9,8 @@ import com.spotmeet.backend.model.MeetingMinutes.MinutesStatus;
 import com.spotmeet.backend.repository.MeetingMinutesRepository;
 import com.spotmeet.backend.repository.MeetingParticipantRepository;
 import com.spotmeet.backend.repository.MinutesResponseRepository;
+import com.spotmeet.backend.repository.MinutesVersionAnswerRepository;
+import com.spotmeet.backend.repository.MinutesVersionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,10 +27,11 @@ import java.util.stream.Collectors;
  * Rules:
  *   - Only the president writes, and only after the meeting ends; a canceled meeting has no minutes.
  *   - The text has three parts: topics, decisions (both required to send) and optional notes.
- *   - Present people (entry recorded) answer, except the writer. Rejecting requires a reason.
- *   - The president closes the approval: approved when approvals are more than rejections
- *     among who answered; a tie or no answer rejects it.
- *   - A rejected minutes stays REJECTED until the president sends the corrected text, which clears the answers.
+ *   - Present people (entry recorded) answer, the president included. Rejecting requires a reason.
+ *   - The president closes the approval: approved when approvals are more than rejections among who answered;
+ *     a tie follows the rule chosen when sending (it rejects unless the president chose to approve) and no answer rejects it.
+ *   - A rejected minutes stays REJECTED until the president sends the corrected text. The rejected version and its
+ *     answers are kept in minutes_versions, and the new round starts without answers.
  *   - An approved minutes can no longer change.
  */
 @Service
@@ -36,6 +39,8 @@ public class MeetingMinutesService {
 
     @Autowired private MeetingMinutesRepository minutesRepo;
     @Autowired private MinutesResponseRepository responseRepo;
+    @Autowired private MinutesVersionRepository versionRepo;
+    @Autowired private MinutesVersionAnswerRepository versionAnswerRepo;
     @Autowired private MeetingParticipantRepository participantRepo;
     @Autowired private EmailService emailService;
     @Autowired private MeetingAccess access;
@@ -60,7 +65,10 @@ public class MeetingMinutesService {
         List<MeetingParticipant> participants = participantRepo.findByMeetingIdOrderByUserNameAsc(meeting.getId());
         MeetingMinutes minutes = minutesRepo.findByMeetingId(meeting.getId()).orElse(null);
         List<MinutesResponse> responses = minutes == null ? List.of() : responseRepo.findByMinutesIdOrderByRespondedAtAsc(minutes.getId());
-        return MinutesResponseDTO.from(meeting.getId(), minutes, participants, responses, viewer.getId(),
+        List<MinutesVersion> versions = minutes == null ? List.of() : versionRepo.findByMinutesIdOrderByNumberAsc(minutes.getId());
+        List<MinutesVersionAnswer> versionAnswers = versions.isEmpty() ? List.of()
+                : versionAnswerRepo.findByVersionIdInOrderByRespondedAtAsc(versions.stream().map(MinutesVersion::getId).toList());
+        return MinutesResponseDTO.from(meeting.getId(), minutes, participants, responses, versions, versionAnswers, viewer.getId(),
                 access.isPresident(viewer, meeting.getCommittee()));
     }
 
@@ -96,12 +104,27 @@ public class MeetingMinutesService {
         if (minutes.getTopics() == null && minutes.getDecisions() == null && minutes.getNotes() == null) {
             throw new IllegalStateException("Escreva algo na ata antes de salvar o rascunho.");
         }
+        minutes.setTieApproves(Boolean.TRUE.equals(dto.getTieApproves()));
         minutes.setWrittenBy(president);
         minutes.setUpdatedAt(now);
         minutesRepo.save(minutes);
 
         access.audit(president, "MEETING_MINUTES_DRAFT_SAVED", meeting, "");
         return view(meeting, president);
+    }
+
+    /** Keeps the rejected text, its totals and its answers before the corrected text replaces them. */
+    private void keepRejectedVersion(MeetingMinutes minutes, Meeting meeting, LocalDateTime now) {
+        List<MinutesResponse> responses = responseRepo.findByMinutesIdOrderByRespondedAtAsc(minutes.getId());
+        MinutesVersion version = new MinutesVersion(minutes, (int) versionRepo.countByMinutesId(minutes.getId()) + 1, now);
+        int approvals = (int) responses.stream().filter(MinutesResponse::isApproved).count();
+        version.setApprovals(approvals);
+        version.setRejections(responses.size() - approvals);
+        version.setPending(Math.max(0, presentPeople(meeting).size() - responses.size()));
+        MinutesVersion saved = versionRepo.save(version);
+        for (MinutesResponse response : responses) {
+            versionAnswerRepo.save(new MinutesVersionAnswer(saved, response));
+        }
     }
 
     /** Sends the draft for approval, or sends the corrected text of a rejected minutes. */
@@ -120,6 +143,8 @@ public class MeetingMinutesService {
         if (minutes.getStatus() == MinutesStatus.APPROVED) {
             throw new IllegalStateException("Uma ata aprovada não pode mais ser editada.");
         }
+        boolean resend = minutes.getStatus() == MinutesStatus.REJECTED;
+        if (resend) keepRejectedVersion(minutes, meeting, now);
         applyText(minutes, dto);
         if (minutes.getTopics() == null) throw new IllegalStateException("Registre os assuntos tratados.");
         if (minutes.getDecisions() == null) throw new IllegalStateException("Registre as decisões tomadas.");
@@ -128,7 +153,6 @@ public class MeetingMinutesService {
         if (readers.isEmpty()) {
             throw new IllegalStateException("Não dá para enviar: ninguém além de você registrou entrada nesta reunião.");
         }
-        boolean resend = minutes.getStatus() == MinutesStatus.REJECTED;
         if (resend) responseRepo.deleteByMinutesId(minutes.getId());
 
         minutes.setWrittenBy(president);
@@ -136,6 +160,7 @@ public class MeetingMinutesService {
         minutes.setUpdatedAt(now);
         minutes.setSubmittedAt(now);
         minutes.setClosedAt(null);
+        minutes.setTieApproves(Boolean.TRUE.equals(dto.getTieApproves()));
         minutesRepo.save(minutes);
 
         MeetingText.Mail mail = MeetingText.mail(meeting, MeetingService.appLink(meeting.getId()));
@@ -143,11 +168,11 @@ public class MeetingMinutesService {
             emailService.sendMinutesForApprovalEmail(reader.getEmail(), reader.getName(), mail, president.getName(), now);
         }
         access.audit(president, resend ? "MEETING_MINUTES_RESUBMITTED" : "MEETING_MINUTES_SUBMITTED", meeting,
-                " | Pessoas avisadas: " + readers.size());
+                " | Pessoas avisadas: " + readers.size() + " | Empate: " + (minutes.isTieApproves() ? "aprova" : "reprova"));
         return view(meeting, president);
     }
 
-    /** Approve or reject, once per round, by a present person who did not write the minutes. */
+    /** Approve or reject, once per round, by a present person; the president answers too. */
     @Transactional
     public MinutesResponseDTO answer(Long meetingId, String email, MinutesAnswerDTO dto) {
         Meeting meeting = access.findMeeting(meetingId);
@@ -157,9 +182,6 @@ public class MeetingMinutesService {
         MeetingMinutes minutes = minutesRepo.findForUpdate(meetingId)
                 .filter(m -> m.getStatus() == MinutesStatus.IN_APPROVAL)
                 .orElseThrow(() -> new IllegalStateException("A ata não está em aprovação."));
-        if (minutes.getWrittenBy().getId().equals(user.getId())) {
-            throw new IllegalStateException("Você não responde à sua própria ata.");
-        }
         boolean present = participantRepo.findByMeetingIdAndUserId(meetingId, user.getId())
                 .filter(p -> p.getEnteredAt() != null).isPresent();
         if (!present) {
@@ -192,7 +214,8 @@ public class MeetingMinutesService {
         List<MinutesResponse> responses = responseRepo.findByMinutesIdOrderByRespondedAtAsc(minutes.getId());
         long approvals = responses.stream().filter(MinutesResponse::isApproved).count();
         long rejections = responses.size() - approvals;
-        boolean approved = approvals > rejections;
+        boolean tie = approvals == rejections && approvals > 0;
+        boolean approved = approvals > rejections || (tie && minutes.isTieApproves());
 
         LocalDateTime now = LocalDateTime.now();
         minutes.setStatus(approved ? MinutesStatus.APPROVED : MinutesStatus.REJECTED);
@@ -200,13 +223,13 @@ public class MeetingMinutesService {
         minutesRepo.save(minutes);
 
         List<User> present = presentPeople(meeting);
-        Long writerId = minutes.getWrittenBy().getId();
-        long pending = present.stream().filter(u -> !u.getId().equals(writerId)).count() - responses.size();
+        long pending = present.size() - responses.size();
         String result = resultText(approvals, rejections, Math.max(0, pending));
         MeetingText.Mail mail = MeetingText.mail(meeting, MeetingService.appLink(meeting.getId()));
         if (approved) {
+            String why = tie ? "Houve empate, e a regra escolhida no envio aprova a ata." : "A maioria de quem respondeu aprovou.";
             for (User person : present) {
-                emailService.sendMinutesApprovedEmail(person.getEmail(), person.getName(), mail, result, now);
+                emailService.sendMinutesApprovedEmail(person.getEmail(), person.getName(), mail, result, why, now);
             }
         } else {
             Map<Long, String> names = present.stream().collect(Collectors.toMap(User::getId, User::getName, (a, b) -> a));
@@ -222,7 +245,7 @@ public class MeetingMinutesService {
             }
         }
         access.audit(president, approved ? "MEETING_MINUTES_APPROVED" : "MEETING_MINUTES_REJECTED", meeting,
-                " | Aprovaram: " + approvals + " | Reprovaram: " + rejections);
+                " | Aprovaram: " + approvals + " | Reprovaram: " + rejections + (tie ? " | Empate: " + (approved ? "aprova" : "reprova") : ""));
         return view(meeting, president);
     }
 

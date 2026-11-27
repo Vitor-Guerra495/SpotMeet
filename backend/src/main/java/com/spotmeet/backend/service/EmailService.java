@@ -1,5 +1,6 @@
 package com.spotmeet.backend.service;
 
+import com.spotmeet.backend.model.User;
 import com.spotmeet.backend.service.EmailTemplate.Email;
 import com.spotmeet.backend.service.EmailTemplate.Tone;
 import org.slf4j.Logger;
@@ -310,12 +311,14 @@ public class EmailService {
         sendNoticeAfterCommit(recipient, email, NOT_SCHEDULED);
     }
 
-    public void sendMinutesApprovedEmail(String recipient, String name, MeetingText.Mail meeting, String result, LocalDateTime closedAt) {
+    /** why is the reason of the result: the majority or the tie rule chosen when sending. */
+    public void sendMinutesApprovedEmail(String recipient, String name, MeetingText.Mail meeting, String result, String why,
+                                         LocalDateTime closedAt) {
         Email email = new EmailTemplate("Ata aprovada: " + meeting.title(), "A ata de " + meeting.title() + " foi aprovada.", name,
                 "A aprovação da ata de uma reunião da comissão " + meeting.committee() + " foi encerrada.")
                 .badge("Ata aprovada", Tone.SUCCESS)
                 .heading(meeting.title())
-                .details("Resultado", result + "\nA maioria de quem respondeu aprovou.")
+                .details("Resultado", result + "\n" + why)
                 .details("Comissão", meeting.committee(), "Data", meeting.date(), "Horário", meeting.time(),
                         "Aprovada em", format(DAY_TIME, closedAt))
                 .note("Ata fechada", "Uma ata aprovada não pode mais ser editada. Você pode lê-la a qualquer momento no SpotMeet.")
@@ -373,7 +376,8 @@ public class EmailService {
     }
 
     private void sendNoticeAfterCommit(String recipient, Email email, String rejectionMessage) {
-        if (recipient == null || recipient.isBlank()) return;
+        // A deleted account keeps an address that can never receive mail.
+        if (recipient == null || recipient.isBlank() || recipient.endsWith(User.DELETED_EMAIL_DOMAIN)) return;
         afterCommit(() -> deliveryService.sendNotice(recipient, email), rejectionMessage);
     }
 

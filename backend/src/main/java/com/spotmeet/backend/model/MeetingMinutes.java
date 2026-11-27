@@ -58,6 +58,10 @@ public class MeetingMinutes {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
+    // Chosen by the president when sending: true approves a tie, false or null (minutes sent before 27/11) rejects it.
+    @Column(name = "tie_approves")
+    private Boolean tieApproves;
+
     public MeetingMinutes() {}
 
     public MeetingMinutes(Meeting meeting, User writtenBy) {
@@ -96,4 +100,7 @@ public class MeetingMinutes {
 
     public LocalDateTime getClosedAt() { return closedAt; }
     public void setClosedAt(LocalDateTime closedAt) { this.closedAt = closedAt; }
+
+    public boolean isTieApproves() { return Boolean.TRUE.equals(tieApproves); }
+    public void setTieApproves(boolean tieApproves) { this.tieApproves = tieApproves; }
 }

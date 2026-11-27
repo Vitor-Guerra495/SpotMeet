@@ -23,6 +23,13 @@ class EmailContentTests {
         ReflectionTestUtils.setField(email, "deliveryService", delivery);
     }
 
+    @Test void aDeletedAccountReceivesNoMoreNotices() {
+        email.sendAccessApprovedEmail("excluido-1" + com.spotmeet.backend.model.User.DELETED_EMAIL_DOMAIN, "Usuário excluído", "Equipe QA", "Dono");
+        verify(delivery, never()).sendNotice(anyString(), any());
+        email.sendAccessApprovedEmail("bia@example.com", "Bia", "Equipe QA", "Dono");
+        verify(delivery).sendNotice(eq("bia@example.com"), any());
+    }
+
     private EmailTemplate.Email notice(String recipient) {
         ArgumentCaptor<EmailTemplate.Email> sent = ArgumentCaptor.forClass(EmailTemplate.Email.class);
         verify(delivery).sendNotice(eq(recipient), sent.capture());
@@ -141,7 +148,10 @@ class EmailContentTests {
                 null, null, "Sala 3", null, null, null, "http://192.168.0.10:8080/abrir/reuniao/1042", "sexta, 30 de outubro, 10:00");
         LocalDateTime moment = LocalDateTime.of(2026, 10, 30, 11, 20);
         email.sendMinutesForApprovalEmail("a@example.com", "Mariana", meeting, "Vitor Guerra", moment);
-        email.sendMinutesApprovedEmail("b@example.com", "Mariana", meeting, "4 aprovaram, 1 reprovou, 2 sem resposta.", moment);
+        email.sendMinutesApprovedEmail("b@example.com", "Mariana", meeting, "4 aprovaram, 1 reprovou, 2 sem resposta.",
+                "A maioria de quem respondeu aprovou.", moment);
+        email.sendMinutesApprovedEmail("d@example.com", "Bruno", meeting, "1 aprovou, 1 reprovou, 0 sem resposta.",
+                "Houve empate, e a regra escolhida no envio aprova a ata.", moment);
         email.sendMinutesRejectedEmail("c@example.com", "Vitor", meeting, "2 aprovaram, 3 reprovaram, 2 sem resposta.",
                 "A maioria de quem respondeu reprovou.", List.<String[]>of(new String[] {"Carlos Lima", "A decisão sobre o orçamento não está na ata."}),
                 moment, true);
@@ -155,6 +165,9 @@ class EmailContentTests {
         EmailTemplate.Email approved = notice("b@example.com");
         assertEquals("Ata aprovada: Fechamento de outubro", approved.subject());
         assertBoth(approved, "4 aprovaram, 1 reprovou, 2 sem resposta.", "A maioria de quem respondeu aprovou.", "Uma ata aprovada não pode mais ser editada.");
+        EmailTemplate.Email tie = notice("d@example.com");
+        assertBoth(tie, "1 aprovou, 1 reprovou, 0 sem resposta.", "Houve empate, e a regra escolhida no envio aprova a ata.");
+        assertFalse(tie.text().contains("A maioria de quem respondeu aprovou."));
 
         EmailTemplate.Email rejected = notice("c@example.com");
         assertEquals("Ata reprovada: Fechamento de outubro", rejected.subject());

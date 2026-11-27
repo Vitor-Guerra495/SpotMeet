@@ -23,17 +23,20 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * Scheduling of meetings: create, edit, cancel and read.
+ * Scheduling of meetings: create, edit, end, cancel and read.
  *
  * Rules:
- *   - Only the committee president schedules, edits and cancels.
+ *   - Only the committee president schedules, edits, ends and cancels.
  *   - The president chooses who is invited (all active members by default) and is always invited.
  *   - Active members and organization leaders can see the meeting.
  *   - A meeting with hours starts in the future; an all-day meeting can start today.
  *   - A scheduled or in-progress meeting can be edited; the start only has to be in the future when it changes.
+ *   - A meeting ends by itself at the end time, or earlier when the president ends it: the end time becomes that
+ *     moment and everyone still inside gets an exit at the same instant.
  *   - A repeated meeting creates one meeting per date for the next three months; the following dates
  *     are added over time. Editing or canceling changes only the chosen meeting.
  *   - Guests receive an e-mail when invited, when the meeting changes and when it is canceled.
@@ -44,6 +47,8 @@ public class MeetingService {
     static final int SERIES_MONTHS = 3;
     private static final String OVERLAP = "A reunião dura mais que o intervalo entre as repetições. Encurte a reunião ou espace a frequência.";
     private static final String EMPTY = "Não informado";
+    static final String DUPLICATE = "Já existe uma reunião desta comissão com o mesmo título e horário. Confira a lista de reuniões.";
+    private static final DateTimeFormatter AUDIT_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private record Range(LocalDateTime start, LocalDateTime end) {}
 
@@ -76,7 +81,8 @@ public class MeetingService {
     private Map<Long, User> activeMembers(Long committeeId) {
         Map<Long, User> active = new LinkedHashMap<>();
         for (CommitteeMember member : committeeMemberRepo.findByCommitteeIdAndStatus(committeeId, CommitteeMembershipStatus.ACTIVE)) {
-            active.put(member.getUser().getId(), member.getUser());
+            // A deleted account stays in the committee as "Usuário excluído", but is not invited anymore.
+            if (!member.getUser().isDeleted()) active.put(member.getUser().getId(), member.getUser());
         }
         return active;
     }
@@ -164,6 +170,12 @@ public class MeetingService {
         }
         LocalDateTime now = LocalDateTime.now();
         requireFutureStart(dto, now);
+        // A second tap after a lost answer would repeat the meeting; the first occurrence of a series counts too.
+        Range range = range(dto);
+        if (meetingRepo.existsByCommitteeIdAndTitleIgnoreCaseAndStartsAtAndEndsAtAndCanceledAtIsNull(
+                committeeId, dto.getTitle(), range.start(), range.end())) {
+            throw new IllegalStateException(DUPLICATE);
+        }
         Map<Long, User> invitees = resolveInvitees(committeeId, president, dto.getInvitedUserIds());
         MeetingFile attachment = fileService.resolve(dto.getAttachmentFileId(), committee, president, null);
 
@@ -172,7 +184,7 @@ public class MeetingService {
         Meeting meeting = new Meeting();
         meeting.setCommittee(committee);
         meeting.setCreatedBy(president);
-        applyFields(meeting, dto, range(dto));
+        applyFields(meeting, dto, range);
         meeting.setAttachment(attachment);
         Meeting saved = meetingRepo.save(meeting);
         List<MeetingParticipant> participants = invite(saved, invitees.values(), Set.of(president.getId()), now);
@@ -364,7 +376,7 @@ public class MeetingService {
         return access.detail(meeting, user, LocalDateTime.now());
     }
 
-    // Edit and cancel (president only)
+    // Edit, end and cancel (president only)
 
     @Transactional
     public MeetingResponseDTO updateMeeting(Long meetingId, String email, MeetingRequestDTO dto) {
@@ -449,6 +461,30 @@ public class MeetingService {
         if (!Objects.equals(before, after)) {
             changes.add(new String[] {label, before == null ? EMPTY : before, after == null ? EMPTY : after});
         }
+    }
+
+    /** Ends a meeting in progress now: the minutes are released and the open votes close (president only). */
+    @Transactional
+    public MeetingResponseDTO endMeeting(Long meetingId, String email) {
+        Meeting meeting = access.findMeeting(meetingId);
+        User president = access.findUser(email);
+        access.requirePresident(president, meeting.getCommittee());
+
+        LocalDateTime now = LocalDateTime.now();
+        if (meeting.statusAt(now) != MeetingStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Só é possível encerrar uma reunião em andamento.");
+        }
+        LocalDateTime plannedEnd = meeting.getEndsAt();
+        // One instant for the end and for the exits: who is still inside stays present until the end.
+        int exits = access.closeOpenExits(meeting, president, now);
+        meeting.setEndsAt(now);
+        meeting.setAllDay(false);
+        meetingRepo.save(meeting);
+        access.invalidateList(meeting);
+
+        access.audit(president, "MEETING_ENDED", meeting,
+                " | Término previsto: " + plannedEnd.format(AUDIT_TIME) + " | Saídas: " + exits);
+        return access.detail(meeting, president, now);
     }
 
     @Transactional

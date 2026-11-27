@@ -7,13 +7,21 @@ export interface MinutesPerson { userId: number; userName: string; }
 /** Answer of a present person; approved is null while the person has not answered. */
 export interface MinutesAnswer { userId: number; userName: string; approved: boolean | null; reason: string | null; respondedAt: string | null; }
 
+/** A rejected version kept when the president sent the corrected text; answers is null for who is not the president. */
+export interface MinutesVersion {
+  number: number; topics: string | null; decisions: string | null; notes: string | null;
+  submittedAt: string | null; closedAt: string | null; replacedAt: string | null; tieApproves: boolean;
+  totalApproved: number; totalRejected: number; totalPending: number; myAnswer: MinutesAnswer | null; answers: MinutesAnswer[] | null;
+}
+
 export interface Minutes {
   meetingId: number; status: MinutesStatus | null;
   topics: string | null; decisions: string | null; notes: string | null; writtenByName: string | null;
-  updatedAt: string | null; submittedAt: string | null; closedAt: string | null;
+  updatedAt: string | null; submittedAt: string | null; closedAt: string | null; tieApproves: boolean;
   present: MinutesPerson[]; absent: MinutesPerson[];
   totalApproved: number; totalRejected: number; totalPending: number;
   viewerPresent: boolean; canAnswer: boolean; myAnswer: MinutesAnswer | null; answers: MinutesAnswer[] | null;
+  versions: MinutesVersion[];
 }
 
 export const MINUTES_LABELS: Record<MinutesStatus, string> = {
@@ -35,6 +43,17 @@ export function formatMoment(value: string | null): string {
 export function countText(minutes: Pick<Minutes, 'totalApproved' | 'totalRejected' | 'totalPending'>): string {
   const { totalApproved: yes, totalRejected: no, totalPending: pending } = minutes;
   return `${yes} ${yes === 1 ? 'aprovou' : 'aprovaram'}, ${no} ${no === 1 ? 'reprovou' : 'reprovaram'}, ${pending} sem resposta.`;
+}
+
+/** The tie rule chosen by the president when sending. */
+export function tieRuleText(tieApproves: boolean): string {
+  return tieApproves ? 'No empate, a ata é aprovada.' : 'No empate, a ata é reprovada.';
+}
+
+/** Why a closed minutes was approved: majority or the tie rule. */
+export function approvalText(minutes: Pick<Minutes, 'totalApproved' | 'totalRejected'>): string {
+  return minutes.totalApproved === minutes.totalRejected
+    ? 'Houve empate, e a regra escolhida no envio aprova a ata.' : 'A maioria de quem respondeu aprovou.';
 }
 
 /** Why a closed minutes was rejected: majority against, tie or no answer. */
@@ -61,6 +80,23 @@ function readAnswer(value: unknown): MinutesAnswer | null {
     reason: textOrNull(value.reason), respondedAt: textOrNull(value.respondedAt) };
 }
 
+function readAnswers(value: unknown): MinutesAnswer[] | null {
+  return Array.isArray(value) ? value.map(readAnswer).filter((row): row is MinutesAnswer => row !== null) : null;
+}
+
+function readVersions(value: unknown): MinutesVersion[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(row => record(row) && positive(row.number)).map(row => {
+    const item = row as Record<string, unknown>;
+    return {
+      number: item.number as number, topics: textOrNull(item.topics), decisions: textOrNull(item.decisions), notes: textOrNull(item.notes),
+      submittedAt: textOrNull(item.submittedAt), closedAt: textOrNull(item.closedAt), replacedAt: textOrNull(item.replacedAt),
+      tieApproves: item.tieApproves === true, totalApproved: count(item.totalApproved), totalRejected: count(item.totalRejected),
+      totalPending: count(item.totalPending), myAnswer: readAnswer(item.myAnswer), answers: readAnswers(item.answers),
+    };
+  });
+}
+
 /** Server data is checked before it reaches the screen, like the other lists of the app. */
 export function readMinutes(data: unknown): Minutes {
   if (!record(data) || !positive(data.meetingId)) throw new Error('Invalid minutes response');
@@ -69,9 +105,10 @@ export function readMinutes(data: unknown): Minutes {
     meetingId: data.meetingId as number, status,
     topics: textOrNull(data.topics), decisions: textOrNull(data.decisions), notes: textOrNull(data.notes), writtenByName: textOrNull(data.writtenByName),
     updatedAt: textOrNull(data.updatedAt), submittedAt: textOrNull(data.submittedAt), closedAt: textOrNull(data.closedAt),
+    tieApproves: data.tieApproves === true,
     present: readPeople(data.present), absent: readPeople(data.absent),
     totalApproved: count(data.totalApproved), totalRejected: count(data.totalRejected), totalPending: count(data.totalPending),
     viewerPresent: data.viewerPresent === true, canAnswer: data.canAnswer === true, myAnswer: readAnswer(data.myAnswer),
-    answers: Array.isArray(data.answers) ? data.answers.map(readAnswer).filter((row): row is MinutesAnswer => row !== null) : null,
+    answers: readAnswers(data.answers), versions: readVersions(data.versions),
   };
 }

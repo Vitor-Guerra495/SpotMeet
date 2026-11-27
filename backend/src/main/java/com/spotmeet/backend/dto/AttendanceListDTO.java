@@ -75,7 +75,7 @@ public class AttendanceListDTO {
 
     public static AttendanceListDTO from(Meeting meeting, List<MeetingParticipant> participants, LocalDateTime now) {
         AttendanceListDTO dto = new AttendanceListDTO();
-        boolean ended = now.isAfter(meeting.getEndsAt());
+        boolean ended = !now.isBefore(meeting.getEndsAt());
         dto.meetingId = meeting.getId();
         dto.title = meeting.getTitle();
         dto.committeeName = meeting.getCommittee().getName();

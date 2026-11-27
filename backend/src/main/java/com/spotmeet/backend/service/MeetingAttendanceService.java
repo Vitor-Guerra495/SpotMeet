@@ -118,16 +118,9 @@ public class MeetingAttendanceService {
         LocalDateTime now = LocalDateTime.now();
         requireInProgress(meeting, now);
 
-        List<MeetingParticipant> inside = participantRepo.findByMeetingIdOrderByUserNameAsc(meetingId).stream()
-                .filter(p -> p.getEnteredAt() != null && p.getLeftAt() == null).toList();
-        for (MeetingParticipant p : inside) {
-            p.setLeftAt(now);
-            p.setLeftBy(president);
-        }
-        participantRepo.saveAll(inside);
-        if (!inside.isEmpty()) access.invalidateList(meeting);
+        int exits = access.closeOpenExits(meeting, president, now);
 
-        access.audit(president, "MEETING_EXITS_REGISTERED_BULK", meeting, " | Pessoas: " + inside.size());
+        access.audit(president, "MEETING_EXITS_REGISTERED_BULK", meeting, " | Pessoas: " + exits);
         return access.detail(meeting, president, now);
     }
 

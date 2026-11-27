@@ -120,7 +120,8 @@ public class Meeting {
     public MeetingStatus statusAt(LocalDateTime now) {
         if (canceledAt != null) return MeetingStatus.CANCELED;
         if (now.isBefore(startsAt)) return MeetingStatus.SCHEDULED;
-        if (now.isAfter(endsAt)) return MeetingStatus.ENDED;
+        // Ended at the exact end instant too, so a meeting ended by the president is over in the same response.
+        if (!now.isBefore(endsAt)) return MeetingStatus.ENDED;
         return MeetingStatus.IN_PROGRESS;
     }
 

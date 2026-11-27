@@ -67,8 +67,13 @@ public class MeetingAccess {
         }
     }
 
+    /** Viewer rule: active member of the committee or leader of its organization. */
+    public boolean canView(User user, Committee committee) {
+        return activeMembership(user, committee).isPresent() || isOrganizationLeader(user, committee);
+    }
+
     public void requireViewer(User user, Committee committee) {
-        if (activeMembership(user, committee).isEmpty() && !isOrganizationLeader(user, committee)) {
+        if (!canView(user, committee)) {
             throw new SecurityException("Acesso negado. Apenas integrantes da comissão ou líderes da organização veem esta reunião.");
         }
     }
@@ -138,7 +143,7 @@ public class MeetingAccess {
             MeetingResponseDTO dto = MeetingResponseDTO.from(m, participants, viewer.getId(), includeParticipants, now);
             MeetingMinutes mm = minutes.get(m.getId());
             boolean toAnswer = mm != null && mm.getStatus() == MinutesStatus.IN_APPROVAL && dto.getMyEnteredAt() != null
-                    && !mm.getWrittenBy().getId().equals(viewer.getId()) && !answered.contains(mm.getId());
+                    && !answered.contains(mm.getId());
             if (presided.contains(m.getCommittee().getId())) {
                 dto.withDeclines(participants.stream()
                         .filter(p -> p.getResponse() == MeetingParticipant.InvitationResponse.DECLINED)
@@ -148,6 +153,19 @@ public class MeetingAccess {
             result.add(dto.withMinutes(mm == null ? null : mm.getStatus(), toAnswer));
         }
         return result;
+    }
+
+    /** Registers the exit of everyone still inside, at the given time and in the president's name. Returns how many. */
+    public int closeOpenExits(Meeting meeting, User president, LocalDateTime now) {
+        List<MeetingParticipant> inside = participantRepo.findByMeetingIdOrderByUserNameAsc(meeting.getId()).stream()
+                .filter(p -> p.getEnteredAt() != null && p.getLeftAt() == null).toList();
+        for (MeetingParticipant p : inside) {
+            p.setLeftAt(now);
+            p.setLeftBy(president);
+        }
+        participantRepo.saveAll(inside);
+        if (!inside.isEmpty()) invalidateList(meeting);
+        return inside.size();
     }
 
     // The list reflects the records, so it must be generated again after any change.

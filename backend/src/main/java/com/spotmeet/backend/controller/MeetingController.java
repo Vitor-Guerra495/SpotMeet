@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Scheduling routes: the committee president schedules, edits and cancels.
+ * Scheduling routes: the committee president schedules, edits, ends and cancels.
  * Active members and organization leaders read meetings.
  */
 @RestController
@@ -77,6 +77,14 @@ public class MeetingController {
             @Valid @RequestBody MeetingRequestDTO dto,
             Authentication auth) {
         return ResponseEntity.ok(meetingService.updateMeeting(meetingId, getEmail(auth), dto));
+    }
+
+    /** POST /api/meetings/{meetingId}/end: ends a meeting in progress now, which releases the minutes (president only). */
+    @PostMapping("/api/meetings/{meetingId}/end")
+    public ResponseEntity<MeetingResponseDTO> endMeeting(
+            @PathVariable Long meetingId,
+            Authentication auth) {
+        return ResponseEntity.ok(meetingService.endMeeting(meetingId, getEmail(auth)));
     }
 
     /** POST /api/meetings/{meetingId}/cancel: cancels a meeting, with an optional reason for the e-mail (president only). */

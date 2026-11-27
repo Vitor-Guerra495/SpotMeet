@@ -6,7 +6,7 @@ Este documento define os padrões de nomenclatura, programação, documentação
 
 O objetivo é manter consistência entre os integrantes da equipe, facilitar a manutenção e a evolução do código-fonte e registrar a estratégia adotada para a implementação, execução e documentação dos testes ao longo dos incrementos do projeto.
 
-Os exemplos apresentados neste documento foram extraídos das classes, telas e pacotes reais implementados no sistema (`SpotMeetApp/src/` e `backend/src/main/java/com/spotmeet/backend/`). Os casos de teste acompanham os requisitos funcionais (RF01 a RF48, dos Incrementos 1 a 3) e os requisitos não funcionais (RNF01 a RNF14).
+Os exemplos apresentados neste documento foram extraídos das classes, telas e pacotes reais implementados no sistema (`SpotMeetApp/src/` e `backend/src/main/java/com/spotmeet/backend/`). Os casos de teste acompanham os requisitos funcionais (RF01 a RF50: os Incrementos 1 a 3 e, na apresentação final, o encerramento da reunião e a exclusão da própria conta) e os requisitos não funcionais (RNF01 a RNF14).
 
 ## 2. Idioma e Convenções Gerais
 
@@ -144,6 +144,9 @@ MeetingMinutesService
 MeetingPollController
 MeetingPollService
 AttendanceReportService
+AccountDeletionService
+MinutesVersion
+MinutesVersionAnswer
 ```
 
 #### Métodos e Variáveis
@@ -224,6 +227,8 @@ meeting_series
 meeting_files
 meeting_minutes
 minutes_responses
+minutes_versions
+minutes_version_answers
 meeting_polls
 poll_votes
 user_profile_photos
@@ -231,7 +236,7 @@ audit_logs
 access_requests
 ```
 
-Exemplos de colunas reais (`meetings`, `meeting_participants` e `users`):
+Exemplos de colunas reais (`meetings`, `meeting_participants`, `users` e `meeting_minutes`):
 
 ```text
 created_at
@@ -250,6 +255,8 @@ response
 response_comment
 responded_at
 tokens_valid_after
+tie_approves
+deleted_at
 ```
 
 Restrições de unicidade reais:
@@ -266,7 +273,7 @@ uq_poll_vote
 
 Os endpoints da API utilizam termos em inglês, substantivos no plural para coleções, letras minúsculas nos caminhos e parâmetros de rota identificados entre chaves.
 
-Exemplos das rotas reais de reuniões, convites, presença, lista de presença, ata, votação e relatório individual (`MeetingController`, `MeetingInvitationController`, `MeetingAttendanceController`, `AttendanceListController`, `MeetingFileController`, `MeetingMinutesController`, `MeetingPollController` e `AttendanceReportController`):
+Exemplos das rotas reais de reuniões, convites, presença, lista de presença, ata, votação, relatório individual e exclusão de conta (`MeetingController`, `MeetingInvitationController`, `MeetingAttendanceController`, `AttendanceListController`, `MeetingFileController`, `MeetingMinutesController`, `MeetingPollController`, `AttendanceReportController` e `UserController`):
 
 ```text
 POST   /api/committees/{committeeId}/meetings
@@ -275,6 +282,7 @@ GET    /api/meetings/mine
 GET    /api/meetings/invitations/pending
 GET    /api/meetings/{meetingId}
 PUT    /api/meetings/{meetingId}
+POST   /api/meetings/{meetingId}/end
 POST   /api/meetings/{meetingId}/cancel
 POST   /api/meetings/{meetingId}/respond
 POST   /api/meetings/{meetingId}/participants/{userId}/entry
@@ -296,6 +304,7 @@ POST   /api/meetings/{meetingId}/polls
 POST   /api/meetings/{meetingId}/polls/{pollId}/vote
 POST   /api/meetings/{meetingId}/polls/{pollId}/close
 GET    /api/users/me/report
+DELETE /api/users/me
 ```
 
 ## 4. Organização do Código
@@ -327,12 +336,12 @@ SpotMeetApp/
 
 Responsabilidades de cada diretório:
 
-* `components/`: componentes reutilizáveis da interface, separados por área (`MeetingForm`, `MeetingAttendancePanel`, `AttendanceListView`, `MeetingInvitationActions`, `PresidentSheet`, `MinutesSection`, `MeetingPolls`, `ProfilePhotoEditor`, `ToastHost`), as páginas Meu Relatório e Ajuda de Ajustes (`settings/AttendanceReport` e `settings/HelpCenter`) e estilos compartilhados das reuniões (`useMeetingStyles`);
+* `components/`: componentes reutilizáveis da interface, separados por área (`MeetingForm`, `MeetingAttendancePanel`, `AttendanceListView`, `MeetingInvitationActions`, `PresidentSheet`, `MinutesSection`, `MeetingPolls`, `ProfilePhotoEditor`, `ToastHost`, `PdfButton`), as páginas Meu Relatório e Ajuda de Ajustes (`settings/AttendanceReport` e `settings/HelpCenter`) e estilos compartilhados das reuniões (`useMeetingStyles`);
 * `config/`: configurações do aplicativo e descoberta/definição do endereço do servidor (`API_BASE_URL`);
 * `context/`: contextos globais do React (`AuthContext`, `ThemeContext`, `BiometricContext`, `ProfilePhotoContext`);
 * `hooks/`: hooks personalizados (`useLiveSync`, `useRefreshRequest`, `usePendingInvitations`, `useAppUpdate`, `useAdminOperation`);
 * `screens/`: telas principais da aplicação (`AuthScreen`, `OrganizationScreen`, `MeetingsScreen`, `SettingsScreen` e as telas administrativas em `screens/admin/`);
-* `utils/`: funções auxiliares de leitura da API (`meetings.ts`, `minutes.ts`, `polls.ts` e `report.ts`), tópicos do manual de uso (`helpTopics.ts`), formatação de data e hora (`formatDateTime`) e validação de formulários (`validators.ts`).
+* `utils/`: funções auxiliares de leitura e envio da API (`apiRequest.ts`, `meetings.ts`, `minutes.ts`, `polls.ts` e `report.ts`), abas da reunião (`meetingTabs.ts`), geração e compartilhamento de PDFs (`pdfPages.ts` e `pdfExport.ts`), tópicos do manual de uso (`helpTopics.ts`), formatação de data e hora (`formatDateTime`) e validação de formulários (`validators.ts`).
 
 ### 4.2. Backend (`backend/src/main/java/`)
 
@@ -372,7 +381,7 @@ Responsabilidades de cada pacote:
 #### Regras de Camadas:
 
 1. Classes `controller` não contêm regras de negócio nem acessam interfaces `repository` diretamente;
-2. Toda verificação de permissão é feita no servidor dentro da camada `service` (`MeetingAccess`, `MeetingService`, `MeetingInvitationService`, `MeetingAttendanceService`, `AttendanceListService`, `MeetingMinutesService`, `MeetingPollService`);
+2. Toda verificação de permissão é feita no servidor dentro da camada `service` (`MeetingAccess`, `MeetingService`, `MeetingInvitationService`, `MeetingAttendanceService`, `AttendanceListService`, `MeetingMinutesService`, `MeetingPollService`, `AccountDeletionService`);
 3. O acesso ao banco de dados ocorre somente por meio dos repositórios JPA;
 4. A interface móvel apenas exibe ou oculta botões conforme o estado da sessão, cabendo sempre à API validar o token e o cargo do usuário em cada chamada.
 
@@ -401,7 +410,7 @@ Durante o desenvolvimento e a manutenção do código, a equipe segue as seguint
 
 - As rotas privadas exigem token JWT válido no cabeçalho `Authorization: Bearer <token>`;
 - O token JWT expira em 24 horas (`JWT_EXPIRATION_MS=86400000` por padrão);
-- A coluna `users.tokens_valid_after` invalida imediatamente os tokens anteriores quando o usuário altera ou redefine a senha, quando uma conta pendente é confirmada pelo Google e quando o sistema é resetado;
+- A coluna `users.tokens_valid_after` invalida imediatamente os tokens anteriores quando o usuário altera ou redefine a senha, quando exclui a própria conta, quando uma conta pendente é confirmada pelo Google e quando o sistema é resetado;
 - Chaves e senhas de infraestrutura (`JWT_SECRET`, banco e SMTP) ficam somente no arquivo local `backend/.env` ou em variáveis de ambiente, fora do controle de versão;
 - Quando o bloqueio biométrico é ativado no aparelho, a sessão é guardada no armazenamento seguro (`expo-secure-store`).
 
@@ -424,13 +433,14 @@ HTTP 403 Forbidden (o usuário B não é presidente da comissão, líder da orga
 Somente o presidente ativo da comissão (`COMMITTEE_ADMIN`) pode:
 - Agendar reunião (`POST /api/committees/{committeeId}/meetings`);
 - Editar reunião (`PUT /api/meetings/{meetingId}`);
+- Encerrar reunião em andamento (`POST /api/meetings/{meetingId}/end`);
 - Cancelar reunião (`POST /api/meetings/{meetingId}/cancel`, que retorna HTTP 200 com os dados da reunião cancelada);
 - Registrar ou limpar a presença de outros convidados (`POST /api/meetings/{meetingId}/participants/{userId}/entry`, `/exit`, `/attendance/entries`, `/attendance/exits` e `DELETE /api/meetings/{meetingId}/participants/{userId}/attendance`);
 - Gerar a lista de presença (`POST /api/meetings/{meetingId}/attendance-list`), que depois pode ser consultada pelos integrantes da comissão e pelos líderes da organização (`GET /api/meetings/{meetingId}/attendance-list`);
 - Salvar o rascunho, enviar, reenviar e encerrar a aprovação da ata (`PUT /api/meetings/{meetingId}/minutes`, `POST /api/meetings/{meetingId}/minutes/submit` e `/minutes/close`);
 - Abrir e encerrar votações (`POST /api/meetings/{meetingId}/polls` e `/polls/{pollId}/close`).
 
-Só quem registrou entrada na reunião pode responder à ata, exceto quem a escreveu, e votar (`POST /api/meetings/{meetingId}/minutes/answer` e `/polls/{pollId}/vote`): uma resposta por rodada de aprovação da ata e um voto por votação. Depois do primeiro envio da ata, a presença não pode mais ser corrigida (HTTP 409). O relatório individual (`GET /api/users/me/report`) usa somente o usuário do token e não recebe o identificador de outra pessoa.
+Só quem registrou entrada na reunião pode responder à ata (`POST /api/meetings/{meetingId}/minutes/answer`, uma resposta por rodada de aprovação, inclusive o presidente que registrou entrada). Só quem registrou entrada e ainda não registrou saída pode votar (`POST /api/meetings/{meetingId}/polls/{pollId}/vote`, um voto por pessoa, que só pode ser trocado enquanto a votação estiver aberta quando a opção `allowVoteChange` foi marcada na abertura). Depois do primeiro envio da ata, a presença não pode mais ser corrigida (HTTP 409). O relatório individual (`GET /api/users/me/report`) e a exclusão da própria conta (`DELETE /api/users/me`) usam somente o usuário do token e não recebem o identificador de outra pessoa.
 
 ### 6.4. Validação de Entrada e Prevenção de Mass Assignment
 
@@ -466,16 +476,17 @@ Doc/
 |-- 04-design.md
 |-- 05-documento-requisitos.md
 |-- 06-manual-de-uso.md
+|-- 07-catalogo-softwares-licencas.md
 `-- imagens/
     |-- design/
     `-- diagramas/
 ```
 
 Diretrizes seguidas nos documentos:
-- Os seis blocos documentais (`01` a `06`) são mantidos em Markdown na raiz de `Doc/`, as imagens do design ficam em `Doc/imagens/design/` e os diagramas, com as fontes PlantUML, em `Doc/imagens/diagramas/`;
+- Os sete blocos documentais (`01` a `07`) são mantidos em Markdown na raiz de `Doc/`, as imagens do design ficam em `Doc/imagens/design/` e os diagramas, com as fontes PlantUML, em `Doc/imagens/diagramas/`;
 - Mudanças em rotas, tabelas, telas ou regras de negócio devem ser atualizadas em conjunto nos documentos correspondentes;
 - Requisitos Funcionais seguem a numeração `RFxx` e Requisitos Não Funcionais seguem `RNFxx` (mantendo a mesma numeração entre o `Doc/01-analise-mercado-rnf.md` e o `Doc/05-documento-requisitos.md`);
-- Casos de teste seguem o padrão `CT-<TIPO>-xxx`.
+- Casos de teste detalhados em ficha seguem o padrão `CT-<TIPO>-xxx` (Seção 11), enquanto a lista consolidada de casos de teste de release no `Doc/05` segue a numeração sequencial `CT01` a `CT84`.
 
 ## 8. Git e Versionamento
 
@@ -530,10 +541,10 @@ A verificação de qualidade do SpotMeet combina os testes automatizados do serv
 
 | Camada | Ferramenta / Framework | Uso Real no Projeto |
 |---|---|---|
-| Backend | **JUnit 5 (Jupiter)** | Suíte automatizada do servidor em `backend/src/test/java/com/spotmeet/backend/`, com 28 classes de teste, executada com `./mvnw test`. |
+| Backend | **JUnit 5 (Jupiter)** | Suíte automatizada do servidor em `backend/src/test/java/com/spotmeet/backend/`, com 29 classes de teste, executada com `./mvnw test`. |
 | Backend | **Mockito** | Simulação dos repositórios e de outras dependências nos testes das regras de negócio, de segurança e de e-mail. |
 | Backend | **MockMvc e Spring Boot Test** | Testes das rotas HTTP de autenticação, organizações, comissões, foto de perfil e monitoramento, com os códigos de retorno e o filtro JWT. Duas classes (`OrganizationModerationPostgresTests` e `ProfilePhotoPostgresTests`) usam um PostgreSQL local de teste. |
-| Aplicativo | **Executor de testes do Node (`node:test`)** | 27 arquivos de teste em `SpotMeetApp/tests/`, com 826 testes, executados com `npm test` (o mesmo que `node --test "tests/*.test.mjs"`), para validação de formulários, sessão, biometria, foto de perfil, avisos, sincronização das telas e rascunho da ata. |
+| Aplicativo | **Executor de testes do Node (`node:test`)** | 37 arquivos de teste em `SpotMeetApp/tests/`, com 913 testes, executados com `npm test` (o mesmo que `node --test "tests/*.test.mjs"`), para validação de formulários, sessão, biometria, foto de perfil, avisos, sincronização das telas, rascunho da ata, votação, exportação em PDF, exclusão da conta e limite de espera das requisições. |
 | API | **cURL** | Verificação direta de rotas HTTP, códigos de retorno (200, 201, 400, 401, 403, 429) e medição de tempo de resposta (`RNF07`). |
 | Aplicativo | **Expo Go e APK Android (teste manual)** | Verificação manual dos fluxos de tela, da validação dos formulários, dos temas claro e escuro e das confirmações de ações em aparelhos reais. |
 
@@ -547,7 +558,7 @@ Verificam as regras dos serviços e as validações do servidor com os repositó
 - Lista de presença gerada pelo presidente e consultada por integrantes e líderes da organização;
 - Regras de repetição semanal, mensal, anual e diária e conferência do tipo do anexo pelo conteúdo;
 - Limite de 10 falhas em 15 minutos em `AuthenticationAttempts` e expressões regulares de senha, e-mail, nome e código de 6 dígitos;
-- Ata escrita depois da reunião e aprovada pelos presentes, votação só para quem registrou entrada e relatório só com as reuniões em que o usuário entrou (`MeetingRulesTests`).
+- Ata escrita depois da reunião e aprovada pelos presentes (incluindo o presidente que entrou, regra opcional de empate e histórico de versões reprovadas), votação com opções de sigilo, troca de voto e resultado parcial só para quem registrou entrada e ainda não registrou saída, relatório só com as reuniões em que o usuário entrou (`MeetingRulesTests`) e exclusão com anonimização da própria conta (`AccountDeletionTests`).
 
 #### 2. Testes de Rotas HTTP e Segurança (JUnit 5 + MockMvc)
 Verificam o mapeamento das rotas, o JSON das respostas, a autenticação JWT e os códigos HTTP (por exemplo `AccountSecurityTests`, `JwtSessionTests`, `SessionRevocationTests`, `SecurityReviewTests`, `GoogleSignInTests`, `OrganizationRulesTests` e `ProfilePhotoTests`):
@@ -559,7 +570,7 @@ Verificam o mapeamento das rotas, o JSON das respostas, a autenticação JWT e o
 #### 3. Testes Funcionais (No Aplicativo e Banco PostgreSQL)
 Verificam os fluxos de ponta a ponta com o servidor conectado ao PostgreSQL 18:
 - Cadastrar conta, confirmar código de 6 dígitos por e-mail (`POST /api/auth/verify-email`) e iniciar sessão;
-- Agendar, editar e cancelar reunião como presidente da comissão;
+- Agendar, editar, encerrar e cancelar reunião como presidente da comissão;
 - Aceitar ou recusar convite com justificativa, registrar entrada e saída durante a reunião e gerar a lista de presença;
 - Escrever, enviar e aprovar a ata, abrir uma votação e votar, e consultar o relatório individual.
 
@@ -577,7 +588,7 @@ Verificam os requisitos `RNF01`, `RNF07` e `RNF09`:
 
 ## 10. Identificação dos Casos de Teste
 
-Os casos de teste utilizam identificadores sequenciais de acordo com a categoria:
+As fichas de caso de teste, no modelo da Seção 11, utilizam identificadores sequenciais de acordo com a categoria, enquanto a lista consolidada de casos de teste de release no Documento de Requisitos (`Doc/05-documento-requisitos.md`, Seção 10.3) utiliza a numeração sequencial `CT01` a `CT84`:
 
 | Categoria | Padrão de Identificador |
 |---|---|
@@ -663,7 +674,7 @@ Nenhuma evidência ou relatório de teste deve expor senhas em texto, tokens JWT
 Antes de integrar qualquer branch na `main`, devem ser conferidos os seguintes itens:
 
 - [ ] Servidor compilando sem erros (`./mvnw clean compile`) e suíte JUnit 5 aprovada (`./mvnw test`);
-- [ ] Aplicativo móvel sem erros de tipagem TypeScript (`npx tsc --noEmit`);
+- [ ] Aplicativo móvel sem erros de tipagem TypeScript (`npx tsc --noEmit`) e suíte de testes aprovada (`npm test`);
 - [ ] Ausência de arquivos `.env`, senhas ou tokens nos arquivos versionados;
 - [ ] Verificação de permissão implementada no servidor para todas as rotas novas ou alteradas;
 - [ ] Documentação na pasta `Doc/` atualizada de acordo com o código;
