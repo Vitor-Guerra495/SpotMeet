@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, type ThemeColors } from '../context/ThemeContext';
 import { API_BASE_URL } from '../config/api';
+import { fetchWithin, NO_ANSWER } from '../utils/apiRequest';
 import { showAlert as alert, confirmAction } from '../utils/alerts';
 import ToastHost from '../components/ui/ToastHost';
 import ConfirmationHost from '../components/ui/ConfirmationHost';
@@ -97,6 +98,8 @@ export default function OrganizationScreen() {
   const [detailsLoaded, setDetailsLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The action tapped last shows the wait for the server, which can take seconds on a mobile network.
+  const [pressedAction, setPressedAction] = useState('');
   const [confirmingAction, setConfirmingAction] = useState(false);
   const writeLock = useRef<object | null>(null);
   const confirmLock = useRef<object | null>(null);
@@ -388,7 +391,7 @@ export default function OrganizationScreen() {
     const lock = {}; writeLock.current = lock; cancelReads(); setBusy(true); setFormError('');
     const current = () => currentView() && writeLock.current === lock;
     try {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await fetchWithin(`${API_BASE_URL}${path}`, {
         method, headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -412,11 +415,11 @@ export default function OrganizationScreen() {
       let data: unknown; try { data = JSON.parse(text); } catch { data = null; }
       onSuccess?.(); alert('Sucesso', typeof message === 'function' ? message(data) : message);
       broadcastSync('ORGANIZATIONS_MUTATED'); broadcastSync('COMMITTEES_MUTATED'); broadcastSync('ADMIN_ORGS_MUTATED');
-      // The next reads take roles and membership from the server.
-      await loadMyOrgs(true); await loadInvitations();
+      // The next reads take roles and membership from the server; both go out together to save a round trip on slow networks.
+      await Promise.all([loadMyOrgs(true), loadInvitations()]);
       if (linksModalVisible && selectedMember && linksRequest.isActive()) await loadMemberLinks(selectedMember.userId);
-    } catch { if (current()) setFormError('Não foi possível conectar ao servidor. Tente novamente.'); }
-    finally { if (writeLock.current === lock) { writeLock.current = null; if (orgsRequest.isCurrentScope()) setBusy(false); } }
+    } catch { if (current()) setFormError(NO_ANSWER); }
+    finally { if (writeLock.current === lock) { writeLock.current = null; setPressedAction(''); if (orgsRequest.isCurrentScope()) setBusy(false); } }
   };
 
   const confirm = (title: string, message: string, label: string, action: () => void | Promise<void>, destructive = false) => {
@@ -546,9 +549,11 @@ export default function OrganizationScreen() {
             : /^Remover vínculo com/.test(label) ? 'Remover vínculo' : label;
     const tint = danger ? colors.danger : primary ? '#FFFFFF' : colors.isDark ? '#ADB5EF' : colors.primary;
     return (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={onPress}
-      style={[styles.action, danger && { borderColor: colors.danger }, primary && { backgroundColor: colors.primary }, busy && { opacity: 0.5 }]}>
-      <Ionicons name={icon} size={19} color={tint} /><Text style={[styles.actionText, { color: tint }]}>{short}</Text>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: busy, busy: busy && pressedAction === label }} disabled={busy}
+      onPress={() => { setPressedAction(label); void onPress(); }}
+      style={[styles.action, danger && { borderColor: colors.danger }, primary && { backgroundColor: colors.primary }, busy && pressedAction !== label && { opacity: 0.5 }]}>
+      {busy && pressedAction === label ? <ActivityIndicator size="small" color={tint} /> : <Ionicons name={icon} size={19} color={tint} />}
+      <Text style={[styles.actionText, { color: tint }]}>{short}</Text>
     </TouchableOpacity>
     );
   };
@@ -732,10 +737,11 @@ export default function OrganizationScreen() {
       <Text style={styles.hint}>Corrija o que foi apontado (em Editar organização) e explique a correção. A reavaliação pode ser pedida uma única vez: se a organização for recusada de novo, só restará excluí-la.</Text>
       {field(sheetForm, 'description', 'Justificativa', 'Explique o que foi corrigido', value => (value.trim().length >= 3 && value.trim().length <= 500) || 'Escreva de 3 a 500 caracteres.', true)}</>}
     {sheet === 'member' && selectedMember && <><Text style={styles.subtitle}>{selectedMember.email}</Text>{badge(ROLE_LABELS[selectedMember.role] ?? 'Membro')}
+      <View style={styles.memberActions}>
       {action('Comissões do integrante', () => openLinks(selectedMember), 'layers-outline')}
       {canPromote && action('Elevar papel', () => changeMemberRole(selectedMember, true), 'arrow-up-circle-outline')}
       {canDemote && action('Rebaixar papel', () => changeMemberRole(selectedMember, false), 'arrow-down-circle-outline')}
-      {canRemove && action('Remover integrante', () => removeMember(selectedMember), 'person-remove-outline', true)}</>}
+      {canRemove && action('Remover integrante', () => removeMember(selectedMember), 'person-remove-outline', true)}</View></>}
   </>;
   const title = page === 'invitations' ? 'Convites' : tab === 'committees' || page === 'committees' ? 'Comissões' : page === 'members' ? 'Membros' : page === 'requests' ? 'Solicitações' : 'Organizações';
   const nested = page !== 'overview' || tab === 'committees';
@@ -858,7 +864,7 @@ function createStyles(colors: ThemeColors) {
     badgeText: { fontSize: 11, lineHeight: 16, fontWeight: '600' },
     hint: { fontSize: 12, lineHeight: 18, color: colors.subtext, marginVertical: 5 },
     error: { fontSize: 13, lineHeight: 19, color: colors.danger, marginBottom: 10 },
-    actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 },
+    actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 }, memberActions: { marginTop: 16 },
     action: { flexGrow: 1, minWidth: 130, minHeight: 48, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.primary, borderRadius: 12,
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 8 },
     actionText: { color: colors.primary, fontSize: 13, lineHeight: 18, fontWeight: '600', flexShrink: 1, textAlign: 'center' },

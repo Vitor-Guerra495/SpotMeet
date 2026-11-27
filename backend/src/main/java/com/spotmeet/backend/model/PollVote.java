@@ -7,8 +7,8 @@ import org.hibernate.annotations.OnDeleteAction;
 import java.time.LocalDateTime;
 
 /**
- * Nominal vote of a present person. One vote per person and poll, and it cannot be changed;
- * the justification is optional and only exists for an abstention.
+ * Vote of a present person, one row per person and poll. When the poll allows a change, the change
+ * updates this same row. The justification is optional and only exists for an abstention outside a secret vote.
  */
 @Entity
 @Table(

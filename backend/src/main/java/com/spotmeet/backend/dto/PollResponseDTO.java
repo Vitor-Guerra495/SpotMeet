@@ -6,6 +6,7 @@ import com.spotmeet.backend.model.PollVote;
 import com.spotmeet.backend.model.PollVote.VoteChoice;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -13,8 +14,11 @@ import java.util.stream.Collectors;
 /**
  * A vote of the meeting as the app shows it.
  *
- * While it is open, only the president sees the live count and who voted; the others see how many
- * can vote and their own vote. After it closes, the nominal result is shown to everyone.
+ * While it is open, the president sees the live count and who voted; the others see how many can vote, their own vote
+ * and, when the president chose the partial result, the count without names. After it closes, the result is shown to everyone.
+ * A secret vote never shows who voted what, and shows the count only after it closes, also to the president.
+ * Everyone always sees their own vote.
+ * Eligible counts each person once: who voted, plus who can vote now (open) or was present at the close (closed).
  */
 public class PollResponseDTO {
 
@@ -38,6 +42,9 @@ public class PollResponseDTO {
     private LocalDateTime closedAt;
     private String closedByName;
     private boolean closedAutomatically;
+    private boolean secret;
+    private boolean allowVoteChange;
+    private boolean showPartialResult;
     private int eligible;
     private int totalVotes;
     private boolean canVote;
@@ -52,7 +59,7 @@ public class PollResponseDTO {
     public PollResponseDTO() {}
 
     /**
-     * @param participants invitations of the meeting, ordered by name; present people are the ones with an entry
+     * @param participants invitations of the meeting, ordered by name
      * @param pollVotes    votes of this poll
      */
     public static PollResponseDTO from(MeetingPoll poll, List<MeetingParticipant> participants, List<PollVote> pollVotes,
@@ -69,22 +76,35 @@ public class PollResponseDTO {
             dto.closedByName = poll.getClosedBy() != null ? poll.getClosedBy().getName() : null;
             dto.closedAutomatically = poll.getClosedAt() == null;
         }
+        dto.secret = poll.isSecret();
+        dto.allowVoteChange = poll.isAllowVoteChange();
+        dto.showPartialResult = poll.isShowPartialResult();
 
-        List<MeetingParticipant> present = participants.stream().filter(p -> p.getEnteredAt() != null).toList();
-        dto.eligible = present.size();
-        dto.totalVotes = pollVotes.size();
+        // Open: who entered and has not left. Closed: who was present at the closing time, with both ends
+        // inclusive, because ending the meeting records the exits at that same instant.
+        List<MeetingParticipant> present = participants.stream()
+                .filter(p -> dto.closed ? presentAt(p, dto.closedAt) : inside(p)).toList();
         List<Vote> all = pollVotes.stream()
                 .map(v -> new Vote(v.getUser().getId(), v.getUser().getName(), v.getChoice(), v.getJustification(), v.getVotedAt()))
                 .toList();
+        Set<Long> voters = all.stream().map(Vote::userId).collect(Collectors.toSet());
+        Set<Long> counted = new HashSet<>(voters);
+        present.forEach(p -> counted.add(p.getUser().getId()));
+        dto.eligible = counted.size();
+        dto.totalVotes = pollVotes.size();
         dto.myVote = all.stream().filter(v -> v.userId().equals(viewerId)).findFirst().orElse(null);
-        dto.canVote = !dto.closed && dto.myVote == null && present.stream().anyMatch(p -> p.getUser().getId().equals(viewerId));
+        boolean viewerPresent = present.stream().anyMatch(p -> p.getUser().getId().equals(viewerId));
+        dto.canVote = !dto.closed && viewerPresent && (dto.myVote == null || poll.isAllowVoteChange());
 
-        if (dto.closed || president) {
+        // In a secret vote even the president gets no count while it is open: a count changing live gives away each new vote.
+        if (dto.closed || (!poll.isSecret() && (president || poll.isShowPartialResult()))) {
             dto.yes = (int) all.stream().filter(v -> v.choice() == VoteChoice.YES).count();
             dto.no = (int) all.stream().filter(v -> v.choice() == VoteChoice.NO).count();
             dto.abstain = (int) all.stream().filter(v -> v.choice() == VoteChoice.ABSTAIN).count();
-            dto.votes = all;
-            Set<Long> voters = all.stream().map(Vote::userId).collect(Collectors.toSet());
+        }
+        if (!poll.isSecret() && (dto.closed || president)) dto.votes = all;
+        // Who has not voted gives away no choice, so it follows the same rule in a secret vote.
+        if (dto.closed || president) {
             dto.notVoted = present.stream().filter(p -> !voters.contains(p.getUser().getId()))
                     .map(p -> new Person(p.getUser().getId(), p.getUser().getName())).toList();
         }
@@ -97,6 +117,15 @@ public class PollResponseDTO {
         return dto;
     }
 
+    private static boolean inside(MeetingParticipant p) {
+        return p.getEnteredAt() != null && p.getLeftAt() == null;
+    }
+
+    private static boolean presentAt(MeetingParticipant p, LocalDateTime time) {
+        return p.getEnteredAt() != null && !p.getEnteredAt().isAfter(time)
+                && (p.getLeftAt() == null || !p.getLeftAt().isBefore(time));
+    }
+
     public Long getId() { return id; }
     public String getQuestion() { return question; }
     public String getDescription() { return description; }
@@ -106,6 +135,9 @@ public class PollResponseDTO {
     public LocalDateTime getClosedAt() { return closedAt; }
     public String getClosedByName() { return closedByName; }
     public boolean isClosedAutomatically() { return closedAutomatically; }
+    public boolean isSecret() { return secret; }
+    public boolean isAllowVoteChange() { return allowVoteChange; }
+    public boolean isShowPartialResult() { return showPartialResult; }
     public int getEligible() { return eligible; }
     public int getTotalVotes() { return totalVotes; }
     public boolean isCanVote() { return canVote; }

@@ -4,10 +4,14 @@ export type PollResult = 'APPROVED' | 'REJECTED' | 'TIE' | 'NO_VOTES';
 export interface PollVote { userId: number; userName: string; choice: VoteChoice; justification: string | null; votedAt: string | null; }
 export interface PollPerson { userId: number; userName: string; }
 
-/** Counts and votes are null for the participants while the vote is open; the president sees them live. */
+/**
+ * What each person sees comes from the server: the president gets the live count and the names, the others the count only with
+ * the partial result, and a secret vote has no names at all and no count before the close.
+ */
 export interface Poll {
   id: number; question: string; description: string | null; openedByName: string; openedAt: string;
   closed: boolean; closedAt: string | null; closedByName: string | null; closedAutomatically: boolean;
+  secret: boolean; allowVoteChange: boolean; showPartialResult: boolean;
   eligible: number; totalVotes: number; canVote: boolean; myVote: PollVote | null; result: PollResult | null;
   yes: number | null; no: number | null; abstain: number | null; votes: PollVote[] | null; notVoted: PollPerson[] | null;
 }
@@ -77,13 +81,19 @@ function readPoll(value: unknown): Poll {
     id: value.id as number, question: value.question, description: textOrNull(value.description),
     openedByName: textOrNull(value.openedByName) ?? '', openedAt: textOrNull(value.openedAt) ?? '',
     closed: value.closed === true, closedAt: textOrNull(value.closedAt), closedByName: textOrNull(value.closedByName),
-    closedAutomatically: value.closedAutomatically === true, eligible: countOrNull(value.eligible) ?? 0, totalVotes: countOrNull(value.totalVotes) ?? 0,
+    closedAutomatically: value.closedAutomatically === true,
+    secret: value.secret === true, allowVoteChange: value.allowVoteChange === true, showPartialResult: value.showPartialResult === true, eligible: countOrNull(value.eligible) ?? 0, totalVotes: countOrNull(value.totalVotes) ?? 0,
     canVote: value.canVote === true, myVote: readVote(value.myVote), result,
     yes: countOrNull(value.yes), no: countOrNull(value.no), abstain: countOrNull(value.abstain),
     votes: Array.isArray(value.votes) ? value.votes.map(readVote).filter((row): row is PollVote => row !== null) : null,
     notVoted: Array.isArray(value.notVoted) ? value.notVoted.filter(row => record(row) && positive(row.userId) && typeof row.userName === 'string')
       .map(row => ({ userId: row.userId as number, userName: row.userName as string })) : null,
   };
+}
+
+/** Open votes that wait for the person: for the president, every open one, to follow and close; for the others, the ones they can still vote in. */
+export function pendingPolls(polls: Poll[], president: boolean): number {
+  return polls.filter(poll => !poll.closed && (president || (poll.canVote && poll.myVote === null))).length;
 }
 
 export function readPolls(data: unknown): Poll[] {

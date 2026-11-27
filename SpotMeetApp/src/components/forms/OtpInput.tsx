@@ -5,6 +5,7 @@ import { OTP_LENGTH } from '../../utils/validators';
 import { useAuthInputFocus } from '../auth/AuthInputFocus';
 
 // The real input is nearly invisible over the boxes, so a placeholder would show through them; use hint instead.
+// Its text is tiny because Android still drew the typed code faintly at full size, despite the transparent color.
 interface OtpInputProps extends Omit<TextInputProps, 'placeholder'> { label: string; error?: string; hint?: string; }
 
 export default function OtpInput({ label, error, hint, onFocus, onBlur, ...props }: OtpInputProps) {
@@ -51,7 +52,7 @@ const styles = StyleSheet.create({
   boxes: { flexDirection: 'row', gap: 6 },
   box: { flex: 1, minWidth: 0, height: 56, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   digit: { fontSize: 24, fontWeight: '700' },
-  input: { position: 'absolute', width: '100%', height: '100%', opacity: 0.02, color: 'transparent', fontSize: 24 },
+  input: { position: 'absolute', width: '100%', height: '100%', opacity: 0.02, color: 'transparent', fontSize: 1 },
   error: { fontSize: 13, lineHeight: 18, marginTop: 6 },
   hint: { fontSize: 12, marginTop: 10, textAlign: 'center' },
 });

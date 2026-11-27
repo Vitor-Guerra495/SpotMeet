@@ -6,11 +6,12 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PollVoteRepository extends JpaRepository<PollVote, Long> {
 
     List<PollVote> findByPollIdInOrderByVotedAtAsc(Collection<Long> pollIds);
 
-    boolean existsByPollIdAndUserId(Long pollId, Long userId);
+    Optional<PollVote> findByPollIdAndUserId(Long pollId, Long userId);
 }

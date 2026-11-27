@@ -293,7 +293,7 @@ export default function AuthScreen({ route, navigation }: any) {
     if (!formActive.current || requestPending.current) return;
     setFormError('');
     const cleanName = normalizeName(name);
-    if (!requireFields(['name', 'email', 'password'])) return;
+    if (!requireFields(['name', 'email', 'password', 'confirmPassword'])) return;
 
     if (!isValidName(cleanName)) {
       fieldError('name', 'O nome deve ter entre 2 e 100 caracteres.');
@@ -304,6 +304,11 @@ export default function AuthScreen({ route, navigation }: any) {
 
     if (!PASSWORD_REGEX.test(password)) {
       fieldError('password', 'Use pelo menos 6 caracteres, com maiúscula, minúscula e número.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      fieldError('confirmPassword', 'A confirmação não coincide com a senha.');
       return;
     }
 
@@ -348,6 +353,7 @@ export default function AuthScreen({ route, navigation }: any) {
       showAlert('Código enviado', 'Verifique o seu e-mail.');
       setName('');
       setPassword('');
+      setConfirmPassword('');
       setMode('verify');
     } catch {
       if (version !== formVersion.current) return;
@@ -667,7 +673,7 @@ export default function AuthScreen({ route, navigation }: any) {
             if (field === 'email') return isValidEmail(value) || 'Informe um endereço de e-mail válido.';
             if (field === 'name') return isValidName(value) || 'O nome deve ter entre 2 e 100 caracteres.';
             if (field === 'password' && mode === 'login') return true;
-            if (field === 'confirmPassword') return value === form.getValues('newPassword') || 'As senhas não coincidem.';
+            if (field === 'confirmPassword') return value === form.getValues(mode === 'register' ? 'password' : 'newPassword') || 'As senhas não coincidem.';
             return !passwordField || PASSWORD_REGEX.test(value) || 'Use pelo menos 6 caracteres, com maiúscula, minúscula e número.';
           },
         }}
@@ -729,6 +735,7 @@ export default function AuthScreen({ route, navigation }: any) {
       variant="login" cardTitle="Acessar conta" cardSubtitle="Entre com seu e-mail e senha.">
       {renderField('email', 'E-mail', 'E-mail')}
       {renderField('password', 'Senha', 'Senha')}
+      <Text style={[styles.rule, { color: colors.subtext }]}>A senha tem pelo menos 6 caracteres, com letra maiúscula, letra minúscula e número.</Text>
       {feedback()}
       {link('Esqueci minha senha', () => goTo('forgot'))}
       <FormButton label="Entrar no SpotMeet" icon="log-in-outline" onPress={handleLogin} loading={loading} />
@@ -751,7 +758,8 @@ export default function AuthScreen({ route, navigation }: any) {
       {renderField('name', 'Nome completo', 'Nome completo')}
       {renderField('email', 'E-mail', 'E-mail')}
       {renderField('password', 'Senha', 'Senha')}
-      <PasswordRules password={password} />
+      {renderField('confirmPassword', 'Confirmar senha', 'Repita a senha')}
+      <PasswordRules password={password} confirmation={confirmPassword} />
       {feedback()}
       <View style={styles.actions}>
         <FormButton label="Criar Conta" icon="person-add-outline" onPress={handleRegister} loading={loading} />
@@ -849,6 +857,7 @@ const styles = StyleSheet.create({
   linkText: { alignSelf: 'stretch', fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   error: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
   hint: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  rule: { fontSize: 13, lineHeight: 18, marginTop: -4, marginBottom: 8 },
   info: { padding: 14, borderRadius: 12, fontSize: 13, lineHeight: 19, marginTop: 8 },
   google: { marginTop: 8 },
   googleButton: { minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 7 },

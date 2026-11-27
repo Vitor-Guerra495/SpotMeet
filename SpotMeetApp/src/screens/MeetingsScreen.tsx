@@ -8,6 +8,7 @@ import * as Sharing from 'expo-sharing';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config/api';
 import { showAlert as alert, confirmAction } from '../utils/alerts';
+import { fetchWithin, NO_ANSWER } from '../utils/apiRequest';
 import ToastHost from '../components/ui/ToastHost';
 import ConfirmationHost from '../components/ui/ConfirmationHost';
 import FormScrollView from '../components/forms/FormScrollView';
@@ -25,8 +26,9 @@ import AttendanceListView from '../components/meetings/AttendanceListView';
 import MinutesSection, { minutesTitle, type MinutesPage } from '../components/meetings/MinutesSection';
 import MeetingPolls, { pollTitle, type PollPage } from '../components/meetings/MeetingPolls';
 import { MeetingAction, MeetingBadge, useMeetingStyles } from '../components/meetings/meetingStyles';
+import { TAB_LABELS, meetingTabs, pendingMinutes, tabOfPage, type MeetingTab } from '../utils/meetingTabs';
 import {
-  MODALITY_LABELS, PRIORITY_LABELS, RESPONSE_LABELS, STATUS_LABELS, capitalize, dateBlock, displayLink, errorText, formatClock, formatDay,
+  MODALITY_LABELS, PRIORITY_LABELS, RESPONSE_LABELS, STATUS_LABELS, capitalize, dateBlock, displayLink, entryAllMessage, errorText, formatClock, formatDay,
   formatSize, formatTime, isOpenableLink, meetingDates, meetingTimes, parseLocal, readAttachmentResponse, readAttendanceList, readMeeting,
   readMeetings, readPresided, recurrenceText, sameDay, toLocalIso,
   type AttendanceList, type Meeting, type MeetingParticipant, type MeetingPriority, type MeetingStatus, type PresidedCommittee,
@@ -64,6 +66,8 @@ export default function MeetingsScreen() {
   const [page, setPage] = useState<'list' | 'invites'>('list');
   const [detail, setDetail] = useState<Meeting | null>(null);
   const [view, setView] = useState<DetailView>('detail');
+  const [tab, setTab] = useState<MeetingTab>('details');
+  const [pendingVotes, setPendingVotes] = useState(0);
   const [attendanceList, setAttendanceList] = useState<AttendanceList | null>(null);
   const [form, setForm] = useState<FormState>(null);
   const [busy, setBusy] = useState(false);
@@ -106,13 +110,14 @@ export default function MeetingsScreen() {
   // Any entry or exit clears the list on the server, so an open list would keep showing old data.
   useEffect(() => {
     if (view === 'list' && attendanceList && detail && detail.attendanceListGeneratedAt === null) {
-      setAttendanceList(null); setView('detail');
+      setAttendanceList(null); setView('detail'); setTab('presence');
       setActionError('A presença mudou depois que a lista foi gerada. A lista precisa ser gerada de novo.');
     }
   }, [view, attendanceList, detail?.attendanceListGeneratedAt]);
 
   const openDetail = (meeting: Meeting) => {
-    setActionError(''); setView('detail'); setAttendanceList(null); setAllGuests(false); setDetail(meeting); void loadDetail(meeting.id);
+    setActionError(''); setView('detail'); setTab('details'); setPendingVotes(0); setAttendanceList(null); setAllGuests(false); setDetail(meeting);
+    void loadDetail(meeting.id);
   };
 
   // Meeting opened from the link of an e-mail.
@@ -121,7 +126,7 @@ export default function MeetingsScreen() {
       const res = await fetch(`${API_BASE_URL}/meetings/${meetingId}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) { alert('Reunião indisponível', 'Esta reunião não foi encontrada ou você não tem acesso a ela.'); return; }
       const meeting = readMeeting(await res.json());
-      setForm(null); setActionError(''); setView('detail'); setAttendanceList(null); setAllGuests(false); setDetail(meeting);
+      setForm(null); setActionError(''); setView('detail'); setTab('details'); setPendingVotes(0); setAttendanceList(null); setAllGuests(false); setDetail(meeting);
     } catch { alert('Sem conexão', 'Não foi possível abrir a reunião. Tente novamente.'); }
   }, [token]);
 
@@ -150,11 +155,12 @@ export default function MeetingsScreen() {
   const handleRefresh = async () => { setRefreshing(true); try { await load(); } finally { setRefreshing(false); } };
 
   // Every write goes through here: one at a time, with the server message on failure.
+  // Without an answer the change may still have happened, so the list is read again before any new attempt.
   const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown, success?: string): Promise<unknown | undefined> => {
     if (busyRef.current) return undefined;
     busyRef.current = true; setBusy(true); setActionError('');
     try {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await fetchWithin(`${API_BASE_URL}${path}`, {
         method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -167,7 +173,7 @@ export default function MeetingsScreen() {
       if (success) alert('Sucesso', success);
       broadcastSync('MEETINGS_MUTATED');
       try { return JSON.parse(text) as unknown; } catch { return null; }
-    } catch { setActionError('Não foi possível conectar ao servidor. Tente novamente.'); return undefined; }
+    } catch { setActionError(NO_ANSWER); void load(); return undefined; }
     finally { busyRef.current = false; setBusy(false); }
   };
 
@@ -183,7 +189,7 @@ export default function MeetingsScreen() {
   const confirm = (title: string, message: string, label: string, action: () => void | Promise<void>, destructive = false) =>
     confirmAction(title, message, action, label, destructive);
 
-  const closeDetail = () => { if (!busy) { setDetail(null); setView('detail'); setAttendanceList(null); setActionError(''); } };
+  const closeDetail = () => { if (!busy) { setDetail(null); setView('detail'); setTab('details'); setAttendanceList(null); setActionError(''); } };
   const closeForm = () => { if (!busy) { setForm(null); setActionError(''); } };
 
   // The attachment is sent first; the meeting then points to the file the server kept.
@@ -193,7 +199,7 @@ export default function MeetingsScreen() {
     try {
       const copy = new File(attachmentsFolder(), safeName(file.name));
       if (copy.exists) copy.delete();
-      new File(file.uri).copy(copy);
+      await new File(file.uri).copy(copy);
       const body = new FormData();
       body.append('file', copy);
       const res = await fetch(`${API_BASE_URL}/committees/${committeeId}/meeting-files`, { method: 'POST', headers, body });
@@ -261,6 +267,9 @@ export default function MeetingsScreen() {
     finally { busyRef.current = false; setBusy(false); }
   };
 
+  const endMeeting = (meeting: Meeting) => confirm('Encerrar reunião',
+    'A reunião termina agora e não pode ser reaberta. Quem ainda está presente tem a saída registrada, as votações abertas são encerradas e a ata fica liberada.', 'Encerrar',
+    () => void act(`/meetings/${meeting.id}/end`, 'POST', undefined, 'Reunião encerrada. A ata já pode ser escrita.'));
   const cancelMeeting = async (meeting: Meeting) => {
     const done = await act(`/meetings/${meeting.id}/cancel`, 'POST', { reason: cancelReason.trim() || null }, 'Reunião cancelada. Os convidados recebem um e-mail.');
     if (done) { setView('detail'); setCancelReason(''); }
@@ -290,7 +299,7 @@ export default function MeetingsScreen() {
   const hasPending = pendingText !== '' || refusals.length > 0;
   // Leaders of the organization follow the meetings of every committee without taking part in them.
   const viewOnly = (meeting: Meeting) => !presidedIds.has(meeting.committeeId) && meeting.myResponse === null;
-  const openMinutes = (meeting: Meeting) => { openDetail(meeting); setView('minutes-read'); };
+  const openMinutes = (meeting: Meeting) => { openDetail(meeting); setTab('minutes'); setView('minutes-read'); };
   const statusColor = (status: MeetingStatus) => status === 'IN_PROGRESS' ? colors.success : status === 'CANCELED' ? colors.danger : status === 'ENDED' ? colors.subtext : undefined;
   const statusIcon = (status: MeetingStatus) => status === 'IN_PROGRESS' ? 'radio-button-on' as const : status === 'CANCELED' ? 'ban-outline' as const
     : status === 'ENDED' ? 'checkmark-done-outline' as const : 'calendar-outline' as const;
@@ -352,7 +361,7 @@ export default function MeetingsScreen() {
       <Text style={[styles.subtitle, { marginBottom: 10 }]}>{meeting.committeeName} · {meetingTimes(meeting)}</Text>
       <MeetingAttendancePanel meeting={mine} userId={userId} isPresident={presidedIds.has(meeting.committeeId)} busy={busy} compact
         onEntry={target => entry(meeting, target)} onExit={target => exit(meeting, target)} onEntryAll={() => undefined} onExitAll={() => undefined}
-        onShowList={() => { openDetail(meeting); void showList(meeting); }} onGenerateList={() => openDetail(meeting)} />
+        onShowList={() => { openDetail(meeting); setTab('presence'); void showList(meeting); }} onGenerateList={() => { openDetail(meeting); setTab('presence'); }} />
     </TouchableOpacity>;
   };
 
@@ -407,6 +416,30 @@ export default function MeetingsScreen() {
   // Minutes and vote pages open inside the same sheet; 'card' goes back to the detail.
   const openPage = (page: MinutesPage | PollPage) => { setActionError(''); setView(page === 'card' ? 'detail' : page); };
   const refreshDetail = () => { if (detailRef.current) void loadDetail(detailRef.current.id); void load(); };
+  const activeTab: MeetingTab = detail && meetingTabs(detail.status).includes(tab) ? tab : 'details';
+  // Back: a page returns to its tab, a tab returns to Detalhes, and Detalhes closes the meeting. The X closes from anywhere.
+  const back = () => {
+    if (busy) return;
+    if (view !== 'detail') { setActionError(''); setTab(tabOfPage(view)); setView('detail'); }
+    else if (activeTab !== 'details') { setActionError(''); setTab('details'); }
+    else closeDetail();
+  };
+
+  const renderTabs = (meeting: Meeting) => {
+    const counts: Partial<Record<MeetingTab, number>> = { polls: pendingVotes, minutes: pendingMinutes(meeting, presidedIds.has(meeting.committeeId), userId) };
+    return <View accessibilityRole="tablist" style={styles.tabs}>
+      {meetingTabs(meeting.status).map(name => {
+        const count = counts[name] ?? 0;
+        const selected = name === activeTab;
+        return <TouchableOpacity key={name} accessibilityRole="tab" accessibilityState={{ selected, disabled: busy }} disabled={busy}
+          accessibilityLabel={count ? `${TAB_LABELS[name]}, ${count} ${count === 1 ? 'pendência' : 'pendências'}` : TAB_LABELS[name]}
+          style={[styles.tab, selected && styles.tabActive]} onPress={() => { setActionError(''); setTab(name); }}>
+          <Text numberOfLines={1} style={[styles.tabText, selected && styles.tabTextActive]}>{TAB_LABELS[name]}</Text>
+          {count > 0 && <View style={styles.tabCount}><Text style={styles.tabCountText}>{count}</Text></View>}
+        </TouchableOpacity>;
+      })}
+    </View>;
+  };
 
   const renderDetail = (meeting: Meeting) => {
     const president = presidedIds.has(meeting.committeeId);
@@ -415,6 +448,9 @@ export default function MeetingsScreen() {
     const shown = allGuests ? participants : participants.slice(0, GUESTS_SHOWN);
     const organizer = meeting.createdByUserId && meeting.createdByUserId === userId ? 'você' : meeting.createdByName;
     const [agendaFirst, ...agendaRest] = (meeting.agenda ?? '').split('\n');
+    // Every tab stays mounted, so switching tabs does not load the votes and the minutes again.
+    const tabs = meetingTabs(meeting.status);
+    const panel = (name: MeetingTab) => (name === activeTab ? { marginTop: 8 } : { display: 'none' as const });
     return <>
       <View style={[styles.badges, { marginTop: 0 }]}>
         <MeetingBadge text={STATUS_LABELS[meeting.status]} color={statusColor(meeting.status)} icon={statusIcon(meeting.status)} />
@@ -422,66 +458,75 @@ export default function MeetingsScreen() {
       </View>
       <Text style={[styles.sheetTitle, { marginTop: 10 }]}>{meeting.title}</Text>
       <Text style={styles.subtitle}>{meeting.committeeName} · organizada por {organizer}</Text>
-      {viewOnly(meeting) && <View style={[styles.notice, { marginTop: 12 }]}>
-        <Ionicons name="eye-outline" size={22} color={colors.primary} />
-        <View style={styles.flex}><Text style={styles.cardTitle}>Só visualização</Text>
-          <Text style={styles.infoText}>Você vê esta reunião por ser líder da organização. Só o presidente da comissão edita, e só os convidados respondem e registram presença.</Text></View>
-      </View>}
-      {president && declined.length > 0 && <View style={[styles.notice, styles.noticeDanger, { marginTop: 12 }]}>
-        <Ionicons name="close-circle" size={22} color={colors.danger} />
-        <View style={styles.flex}>
-          <Text style={styles.cardTitle}>{declined.length === 1 ? '1 convidado recusou' : `${declined.length} convidados recusaram`}</Text>
-          {declined.map(person => <Text key={person.userId} style={[styles.infoText, { marginTop: 4 }]}>
-            <Text style={{ fontWeight: '700' }}>{person.userName}</Text>: {person.responseComment ?? 'não informou o motivo.'}</Text>)}
+      <View style={panel('details')}>
+        {viewOnly(meeting) && <View style={[styles.notice, { marginTop: 12 }]}>
+          <Ionicons name="eye-outline" size={22} color={colors.primary} />
+          <View style={styles.flex}><Text style={styles.cardTitle}>Só visualização</Text>
+            <Text style={styles.infoText}>Você vê esta reunião por ser líder da organização. Só o presidente da comissão edita, e só os convidados respondem e registram presença.</Text></View>
+        </View>}
+        {president && declined.length > 0 && <View style={[styles.notice, styles.noticeDanger, { marginTop: 12 }]}>
+          <Ionicons name="close-circle" size={22} color={colors.danger} />
+          <View style={styles.flex}>
+            <Text style={styles.cardTitle}>{declined.length === 1 ? '1 convidado recusou' : `${declined.length} convidados recusaram`}</Text>
+            {declined.map(person => <Text key={person.userId} style={[styles.infoText, { marginTop: 4 }]}>
+              <Text style={{ fontWeight: '700' }}>{person.userName}</Text>: {person.responseComment ?? 'não informou o motivo.'}</Text>)}
+          </View>
+        </View>}
+        <View style={{ marginTop: 8, marginBottom: 12 }}>
+          {meeting.status === 'CANCELED' && info('ban-outline', 'Reunião cancelada', meeting.cancelReason ? `Motivo: ${meeting.cancelReason}` : null)}
+          {info('calendar-outline', meetingDates(meeting))}
+          {info('time-outline', meetingTimes(meeting), meeting.allDay ? 'Das 00:00 às 23:59' : null)}
+          {meeting.recurrence && info('repeat-outline', `Repete ${recurrenceText(meeting.recurrence, parseLocal(meeting.startsAt))}`, 'Esta reunião faz parte de uma série.')}
+          {meeting.location && info('location-outline', meeting.location, meeting.modality ? `Reunião ${MODALITY_LABELS[meeting.modality].toLowerCase()}` : null)}
+          {!meeting.location && meeting.modality && info('videocam-outline', `Reunião ${MODALITY_LABELS[meeting.modality].toLowerCase()}`)}
+          {meeting.link && info('link-outline', displayLink(meeting.link), null, () => openLink(meeting.link!))}
+          {meeting.agenda && info('document-text-outline', agendaFirst, agendaRest.join('\n') || null)}
         </View>
-      </View>}
-      <View style={{ marginTop: 8, marginBottom: 12 }}>
-        {meeting.status === 'CANCELED' && info('ban-outline', 'Reunião cancelada', meeting.cancelReason ? `Motivo: ${meeting.cancelReason}` : null)}
-        {info('calendar-outline', meetingDates(meeting))}
-        {info('time-outline', meetingTimes(meeting), meeting.allDay ? 'Das 00:00 às 23:59' : null)}
-        {meeting.recurrence && info('repeat-outline', `Repete ${recurrenceText(meeting.recurrence, parseLocal(meeting.startsAt))}`, 'Esta reunião faz parte de uma série.')}
-        {meeting.location && info('location-outline', meeting.location, meeting.modality ? `Reunião ${MODALITY_LABELS[meeting.modality].toLowerCase()}` : null)}
-        {!meeting.location && meeting.modality && info('videocam-outline', `Reunião ${MODALITY_LABELS[meeting.modality].toLowerCase()}`)}
-        {meeting.link && info('link-outline', displayLink(meeting.link), null, () => openLink(meeting.link!))}
-        {meeting.agenda && info('document-text-outline', agendaFirst, agendaRest.join('\n') || null)}
+        {meeting.attachment && <>
+          <Text style={styles.sectionLabel}>ANEXO DA PAUTA</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Baixar ${meeting.attachment.fileName}`} disabled={busy}
+            onPress={() => void downloadAttachment(meeting)} style={[styles.fileCard, { marginBottom: 16 }]}>
+            <Ionicons name="document-text-outline" size={26} color={colors.primary} />
+            <View style={styles.flex}><Text style={styles.cardTitle} numberOfLines={1}>{meeting.attachment.fileName}</Text>
+              <Text style={styles.subtitle}>{formatSize(meeting.attachment.sizeBytes)}</Text></View>
+            {busy ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="download-outline" size={24} color={colors.subtext} />}
+          </TouchableOpacity>
+        </>}
+        <MeetingInvitationActions key={`${meeting.id}:${meeting.myResponse}`} meeting={meeting} busy={busy}
+          onAccept={() => void act(`/meetings/${meeting.id}/respond?accept=true`, 'POST', undefined, 'Presença confirmada.')}
+          onDecline={comment => void act(`/meetings/${meeting.id}/respond?accept=false`, 'POST', { comment: comment.trim() || null }, 'Recusa enviada.')} />
+        {president && isOpen(meeting) && <View style={{ marginTop: 16 }}>
+          {/* The form needs the current invitees; editing before they load would drop them. */}
+          <MeetingAction label="Editar reunião" icon="create-outline" disabled={busy || meeting.participants === null}
+            onPress={() => { if (meeting.participants !== null) { setDetail(null); setForm({ mode: 'edit', meeting }); } }} />
+          {meeting.status === 'IN_PROGRESS' && <MeetingAction label="Encerrar reunião" icon="stop-circle-outline" disabled={busy} onPress={() => endMeeting(meeting)} />}
+          <MeetingAction label="Cancelar reunião" icon="ban-outline" danger disabled={busy} onPress={() => { setCancelReason(''); setActionError(''); setView('cancel'); }} />
+        </View>}
       </View>
-      {meeting.attachment && <>
-        <Text style={styles.sectionLabel}>ANEXO DA PAUTA</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Baixar ${meeting.attachment.fileName}`} disabled={busy}
-          onPress={() => void downloadAttachment(meeting)} style={[styles.fileCard, { marginBottom: 16 }]}>
-          <Ionicons name="document-text-outline" size={26} color={colors.primary} />
-          <View style={styles.flex}><Text style={styles.cardTitle} numberOfLines={1}>{meeting.attachment.fileName}</Text>
-            <Text style={styles.subtitle}>{formatSize(meeting.attachment.sizeBytes)}</Text></View>
-          {busy ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="download-outline" size={24} color={colors.subtext} />}
-        </TouchableOpacity>
-      </>}
-      <MeetingInvitationActions key={`${meeting.id}:${meeting.myResponse}`} meeting={meeting} busy={busy}
-        onAccept={() => void act(`/meetings/${meeting.id}/respond?accept=true`, 'POST', undefined, 'Presença confirmada.')}
-        onDecline={comment => void act(`/meetings/${meeting.id}/respond?accept=false`, 'POST', { comment: comment.trim() || null }, 'Recusa enviada.')} />
-      {meeting.participants === null ? <ActivityIndicator color={colors.primary} accessibilityLabel="Carregando participantes" /> : <>
-        <MeetingAttendancePanel meeting={meeting} userId={userId} isPresident={president} busy={busy}
-          onEntry={target => entry(meeting, target)} onExit={target => exit(meeting, target)}
-          onEntryAll={() => confirm('Registrar entrada de todos', 'Registrar agora a entrada de todos que aceitaram o convite e ainda não entraram?', 'Registrar',
-            () => void act(`/meetings/${meeting.id}/attendance/entries`, 'POST', undefined, 'Entradas registradas.'))}
-          onExitAll={() => confirm('Registrar saída de todos', 'Registrar agora a saída de todos que entraram e ainda não saíram?', 'Registrar',
-            () => void act(`/meetings/${meeting.id}/attendance/exits`, 'POST', undefined, 'Saídas registradas.'))}
-          onShowList={() => void showList(meeting)} onGenerateList={() => generateList(meeting)} />
-        <MinutesSection meeting={meeting} president={president} userId={userId} token={token} page="card" onPage={openPage} onChanged={refreshDetail} />
-        <MeetingPolls meeting={meeting} president={president} userId={userId} token={token} page="card" onPage={openPage} onChanged={refreshDetail} />
-        <Text style={[styles.sectionLabel, { marginTop: 4 }]}>CONVIDADOS ({participants.length})</Text>
-        {president && meeting.status === 'ENDED' && <Text style={[styles.hint, { marginTop: -6, marginBottom: 6 }]}>{attendanceLocked(meeting)
-          ? 'A presença não pode mais ser corrigida porque a ata já foi enviada.' : 'Você pode corrigir a presença até enviar a ata.'}</Text>}
-        {shown.map(person => personRow(meeting, person, president))}
-        {participants.length > GUESTS_SHOWN && <TouchableOpacity accessibilityRole="button" style={[styles.personRow, { minHeight: 44, justifyContent: 'center' }]}
-          onPress={() => setAllGuests(value => !value)}>
-          <Text style={styles.link}>{allGuests ? 'Mostrar menos' : `+ ${participants.length - GUESTS_SHOWN} convidados`}</Text>
-        </TouchableOpacity>}
-      </>}
-      {president && isOpen(meeting) && <View style={{ marginTop: 16 }}>
-        {/* The form needs the current invitees; editing before they load would drop them. */}
-        <MeetingAction label="Editar reunião" icon="create-outline" disabled={busy || meeting.participants === null}
-          onPress={() => { if (meeting.participants !== null) { setDetail(null); setForm({ mode: 'edit', meeting }); } }} />
-        <MeetingAction label="Cancelar reunião" icon="ban-outline" danger disabled={busy} onPress={() => { setCancelReason(''); setActionError(''); setView('cancel'); }} />
+      <View style={panel('presence')}>
+        {meeting.participants === null ? <ActivityIndicator color={colors.primary} accessibilityLabel="Carregando participantes" /> : <>
+          <MeetingAttendancePanel meeting={meeting} userId={userId} isPresident={president} busy={busy}
+            onEntry={target => entry(meeting, target)} onExit={target => exit(meeting, target)}
+            onEntryAll={() => confirm('Registrar entrada de todos', entryAllMessage(meeting), 'Registrar',
+              () => void act(`/meetings/${meeting.id}/attendance/entries`, 'POST', undefined, 'Entradas registradas.'))}
+            onExitAll={() => confirm('Registrar saída de todos', 'Registrar agora a saída de todos que entraram e ainda não saíram?', 'Registrar',
+              () => void act(`/meetings/${meeting.id}/attendance/exits`, 'POST', undefined, 'Saídas registradas.'))}
+            onShowList={() => void showList(meeting)} onGenerateList={() => generateList(meeting)} />
+          <Text style={[styles.sectionLabel, { marginTop: 4 }]}>CONVIDADOS ({participants.length})</Text>
+          {president && meeting.status === 'ENDED' && <Text style={[styles.hint, { marginTop: -6, marginBottom: 6 }]}>{attendanceLocked(meeting)
+            ? 'A presença não pode mais ser corrigida porque a ata já foi enviada.' : 'Você pode corrigir a presença até enviar a ata.'}</Text>}
+          {shown.map(person => personRow(meeting, person, president))}
+          {participants.length > GUESTS_SHOWN && <TouchableOpacity accessibilityRole="button" style={[styles.personRow, { minHeight: 44, justifyContent: 'center' }]}
+            onPress={() => setAllGuests(value => !value)}>
+            <Text style={styles.link}>{allGuests ? 'Mostrar menos' : `+ ${participants.length - GUESTS_SHOWN} convidados`}</Text>
+          </TouchableOpacity>}
+        </>}
+      </View>
+      {tabs.includes('polls') && <View style={panel('polls')}>
+        <MeetingPolls key={meeting.id} meeting={meeting} president={president} userId={userId} token={token} page="card" onPage={openPage} onChanged={refreshDetail} onPending={setPendingVotes} />
+      </View>}
+      {tabs.includes('minutes') && <View style={panel('minutes')}>
+        <MinutesSection key={meeting.id} meeting={meeting} president={president} userId={userId} token={token} page="card" onPage={openPage} onChanged={refreshDetail} />
       </View>}
     </>;
   };
@@ -599,15 +644,17 @@ export default function MeetingsScreen() {
       onPress={() => { setActionError(''); setForm({ mode: 'create' }); }}>
       <Ionicons name="add" size={32} color="#FFFFFF" /></TouchableOpacity>}
 
-    <Modal visible={!!detail} transparent animationType="slide" onRequestClose={() => (view === 'detail' ? closeDetail() : setView('detail'))}>
+    <Modal visible={!!detail} transparent animationType="slide" onRequestClose={back}>
       <View style={styles.overlay}><View style={[styles.sheet, { paddingBottom: insets.bottom }]}><View style={styles.sheetHandle} />
         <View style={styles.sheetHeader}>
-          {view !== 'detail' && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar à reunião" style={styles.iconButton} onPress={() => setView('detail')} disabled={busy}>
+          {(view !== 'detail' || activeTab !== 'details') && <TouchableOpacity accessibilityRole="button"
+            accessibilityLabel={view !== 'detail' ? 'Voltar à reunião' : 'Voltar a Detalhes'} style={styles.iconButton} onPress={back} disabled={busy}>
             <Ionicons name="arrow-back" size={24} color={colors.text} /></TouchableOpacity>}
           <Text style={[styles.sheetTitle, styles.flex]}>{detailTitle}</Text>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar reunião" style={styles.iconButton} onPress={closeDetail} disabled={busy}>
             <Ionicons name="close-outline" size={26} color={colors.subtext} /></TouchableOpacity></View>
-        <FormScrollView contentContainerStyle={styles.content} footer={cancelFooter}>
+        {detail && view === 'detail' && renderTabs(detail)}
+        <FormScrollView contentContainerStyle={[styles.content, view === 'detail' && { paddingTop: 12 }]} footer={cancelFooter}>
           {actionError && view !== 'cancel' ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
           {detail && (view === 'list' && attendanceList ? <AttendanceListView list={attendanceList} />
             : view === 'cancel' ? renderCancel(detail)

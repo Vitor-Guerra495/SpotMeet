@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -23,8 +24,11 @@ import java.util.stream.Collectors;
  *
  * Rules:
  *   - Only the president opens a vote, and only while the meeting is in progress.
- *   - Present people (entry recorded) vote once: Sim, Não or Abstenção. The vote is nominal and cannot change;
- *     an abstention can have a justification of up to 280 characters.
+ *   - People inside the meeting (entry recorded and no exit yet) vote Sim, Não or Abstenção; an abstention can have a
+ *     justification of up to 280 characters, except in a secret vote.
+ *   - Options chosen when opening: secret vote (nobody sees who voted what, nor the count before the close), vote change
+ *     while open (same row, audited without the choice) and partial result (the numbers for everyone while open).
+ *     A secret vote has no partial result.
  *   - The vote closes when the president closes it or when the meeting ends; no scheduled task is needed.
  *   - Sim above Não approves, Não above Sim rejects, equal counts are a tie and no vote at all is "Sem votos".
  */
@@ -70,7 +74,14 @@ public class MeetingPollService {
         }
         String question = access.clean(dto.getQuestion());
         if (question == null) throw new IllegalStateException("Escreva a pergunta da votação.");
-        MeetingPoll poll = pollRepo.save(new MeetingPoll(meeting, question, access.clean(dto.getDescription()), president, now));
+        if (dto.isSecret() && dto.isShowPartialResult()) {
+            throw new IllegalStateException("A votação secreta não mostra o resultado parcial.");
+        }
+        MeetingPoll created = new MeetingPoll(meeting, question, access.clean(dto.getDescription()), president, now);
+        created.setSecret(dto.isSecret());
+        created.setAllowVoteChange(dto.isAllowVoteChange());
+        created.setShowPartialResult(dto.isShowPartialResult());
+        MeetingPoll poll = pollRepo.save(created);
 
         access.audit(president, "MEETING_POLL_OPENED", meeting, " | Votação ID: " + poll.getId());
         return view(meeting, president, now);
@@ -91,18 +102,31 @@ public class MeetingPollService {
         if (meeting.statusAt(now) != MeetingStatus.IN_PROGRESS) {
             throw new IllegalStateException("Só é possível votar com a reunião em andamento.");
         }
-        boolean present = participantRepo.findByMeetingIdAndUserId(meetingId, user.getId())
-                .filter(p -> p.getEnteredAt() != null).isPresent();
-        if (!present) {
-            throw new IllegalStateException("Só quem registrou entrada na reunião pode votar.");
+        MeetingParticipant participant = participantRepo.findByMeetingIdAndUserId(meetingId, user.getId())
+                .filter(p -> p.getEnteredAt() != null)
+                .orElseThrow(() -> new IllegalStateException("Só quem registrou entrada na reunião pode votar."));
+        if (participant.getLeftAt() != null) {
+            throw new IllegalStateException("Você registrou saída da reunião e não pode mais votar.");
         }
-        if (voteRepo.existsByPollIdAndUserId(pollId, user.getId())) {
+        String justification = dto.getChoice() == VoteChoice.ABSTAIN && !poll.isSecret() ? access.clean(dto.getJustification()) : null;
+        PollVote current = voteRepo.findByPollIdAndUserId(pollId, user.getId()).orElse(null);
+        if (current == null) {
+            voteRepo.save(new PollVote(poll, user, dto.getChoice(), justification, now));
+            access.audit(user, "MEETING_POLL_VOTED", meeting, " | Votação ID: " + pollId);
+            return view(meeting, user, now);
+        }
+        if (!poll.isAllowVoteChange()) {
             throw new IllegalStateException("Você já votou nesta votação. O voto não pode ser trocado.");
         }
-        String justification = dto.getChoice() == VoteChoice.ABSTAIN ? access.clean(dto.getJustification()) : null;
-        voteRepo.save(new PollVote(poll, user, dto.getChoice(), justification, now));
-
-        access.audit(user, "MEETING_POLL_VOTED", meeting, " | Votação ID: " + pollId);
+        if (current.getChoice() == dto.getChoice() && Objects.equals(current.getJustification(), justification)) {
+            throw new IllegalStateException("Esse já é o seu voto.");
+        }
+        // The same row keeps uq_poll_vote; like the first vote, the audit does not record the choice.
+        current.setChoice(dto.getChoice());
+        current.setJustification(justification);
+        current.setVotedAt(now);
+        voteRepo.save(current);
+        access.audit(user, "MEETING_POLL_VOTE_CHANGED", meeting, " | Votação ID: " + pollId);
         return view(meeting, user, now);
     }
 
