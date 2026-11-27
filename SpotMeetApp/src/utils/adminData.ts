@@ -110,7 +110,7 @@ export function apiError(res: Response, text: string): string {
 
 export const AUDIT_LABELS: Record<string, string> = {
   USER_REGISTERED: 'Usuário cadastrado', ACCOUNT_VERIFIED: 'Conta verificada', VERIFICATION_RESENT: 'Verificação reenviada',
-  PASSWORD_RECOVERY_REQUESTED: 'Recuperação de senha solicitada', PASSWORD_RESET: 'Senha redefinida', PASSWORD_CHANGED: 'Senha alterada', PROFILE_UPDATED: 'Perfil atualizado',
+  PASSWORD_RECOVERY_REQUESTED: 'Recuperação de senha solicitada', PASSWORD_RESET: 'Senha redefinida', PASSWORD_CHANGED: 'Senha alterada', PROFILE_UPDATED: 'Perfil atualizado', ACCOUNT_DELETED: 'Conta excluída',
   LGPD_EMAIL_CHANGE_REQUESTED: 'Troca de e-mail solicitada', LGPD_EMAIL_CHANGE_STEP1_CONFIRMED: 'E-mail atual confirmado', LGPD_EMAIL_CHANGE_CODE_RESENT: 'Código do novo e-mail reenviado', LGPD_EMAIL_CHANGED: 'E-mail alterado',
   ORGANIZATION_CREATED: 'Organização criada', ORGANIZATION_UPDATED: 'Organização atualizada', ORGANIZATION_DELETED: 'Organização excluída', ORGANIZATION_RESUBMITTED: 'Organização reenviada para avaliação',ORGANIZATION_LEADER_CHANGED: 'Liderança transferida',
   ORGANIZATION_INVITATION_SENT: 'Convite de organização enviado', ORGANIZATION_INVITATION_ACCEPTED: 'Convite de organização aceito', ORGANIZATION_INVITATION_REJECTED: 'Convite de organização recusado',
@@ -123,14 +123,14 @@ export const AUDIT_LABELS: Record<string, string> = {
   ADMIN_SYSTEM_RESTART: 'Reinício de subsistema solicitado', ADMIN_SYSTEM_FULL_RESET: 'Reset total executado',
   USER_REGISTERED_GOOGLE: 'Usuário cadastrado pelo Google', PROFILE_PHOTO_UPDATED: 'Foto de perfil alterada', PROFILE_PHOTO_REMOVED: 'Foto de perfil removida',
   COMMITTEE_PRESIDENT_ASSIGNED: 'Presidente da comissão definido',
-  MEETING_CREATED: 'Reunião agendada', MEETING_UPDATED: 'Reunião alterada', MEETING_CANCELED: 'Reunião cancelada', MEETING_INVITATION_ANSWERED: 'Convite de reunião respondido',
+  MEETING_CREATED: 'Reunião agendada', MEETING_UPDATED: 'Reunião alterada', MEETING_CANCELED: 'Reunião cancelada', MEETING_ENDED: 'Reunião encerrada pelo presidente', MEETING_INVITATION_ANSWERED: 'Convite de reunião respondido',
   MEETING_ENTRY_REGISTERED: 'Entrada registrada na reunião', MEETING_EXIT_REGISTERED: 'Saída registrada na reunião',
   MEETING_ENTRIES_REGISTERED_BULK: 'Entrada de todos registrada', MEETING_EXITS_REGISTERED_BULK: 'Saída de todos registrada',
   MEETING_ATTENDANCE_RESET: 'Presença corrigida', MEETING_ATTENDANCE_LIST_GENERATED: 'Lista de presença gerada',
   MEETING_MINUTES_DRAFT_SAVED: 'Rascunho da ata salvo', MEETING_MINUTES_SUBMITTED: 'Ata enviada para aprovação', MEETING_MINUTES_RESUBMITTED: 'Ata reenviada para aprovação',
   MEETING_MINUTES_APPROVED_BY_MEMBER: 'Ata aprovada por integrante', MEETING_MINUTES_REJECTED_BY_MEMBER: 'Ata reprovada por integrante',
   MEETING_MINUTES_APPROVED: 'Ata aprovada', MEETING_MINUTES_REJECTED: 'Ata reprovada',
-  MEETING_POLL_OPENED: 'Votação aberta', MEETING_POLL_VOTED: 'Voto registrado', MEETING_POLL_CLOSED: 'Votação encerrada',
+  MEETING_POLL_OPENED: 'Votação aberta', MEETING_POLL_VOTED: 'Voto registrado', MEETING_POLL_VOTE_CHANGED: 'Voto trocado', MEETING_POLL_CLOSED: 'Votação encerrada',
   ADMIN_ORGANIZATIONS_LISTED: 'Organizações consultadas', ADMIN_PENDING_ORGANIZATIONS_LISTED: 'Pendências consultadas', ADMIN_REPORTS_VIEWED: 'Relatórios consultados',
 };
 export function auditLabel(action: string): string { return Object.prototype.hasOwnProperty.call(AUDIT_LABELS, action) ? AUDIT_LABELS[action] : 'Operação registrada'; }

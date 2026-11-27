@@ -25,24 +25,20 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @Service
 public class SystemMonitoringService {
+    // Every table of the system, in the order of the data dictionary.
     private static final List<String> TABLES = List.of("users", "organizations", "organization_members",
-            "access_requests", "organization_invitations", "committees", "committee_members", "audit_logs");
+            "access_requests", "organization_invitations", "committees", "committee_members", "meetings",
+            "meeting_participants", "meeting_series", "meeting_files", "meeting_minutes", "minutes_responses",
+            "minutes_versions", "minutes_version_answers", "meeting_polls", "poll_votes", "user_profile_photos", "audit_logs");
     private static final Set<String> MONITORING_ROUTES = Set.of("/api/admin/system/status",
             "/api/admin/system/details", "/api/admin/reports");
-    private static final String DATABASE_SUMMARY_SQL = """
-            SELECT pg_database_size(current_database()) AS size_bytes,
-              (SELECT count(*) FROM users) AS users,
-              (SELECT count(*) FROM organizations) AS organizations,
-              (SELECT count(*) FROM organization_members) AS organization_members,
-              (SELECT count(*) FROM access_requests) AS access_requests,
-              (SELECT count(*) FROM organization_invitations) AS organization_invitations,
-              (SELECT count(*) FROM committees) AS committees,
-              (SELECT count(*) FROM committee_members) AS committee_members,
-              (SELECT count(*) FROM audit_logs) AS audit_logs
-            """;
+    // One read query; the table names come only from the fixed list above.
+    private static final String DATABASE_SUMMARY_SQL = "SELECT pg_database_size(current_database()) AS size_bytes"
+            + TABLES.stream().map(table -> ", (SELECT count(*) FROM " + table + ") AS " + table).collect(Collectors.joining());
 
     @Autowired private DataSource dataSource;
     @Autowired private MeterRegistry meterRegistry;

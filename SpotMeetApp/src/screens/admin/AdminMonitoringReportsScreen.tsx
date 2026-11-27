@@ -14,7 +14,9 @@ import { isAdminRole, isRecord, recordValue, textValue, parseStatus, parseReport
 type Detail = 'DATABASE' | 'NETWORK' | 'RESOURCES' | 'API';
 const TITLES: Record<Detail, string> = { DATABASE: 'Banco de dados', NETWORK: 'Rede', RESOURCES: 'Recursos', API: 'API' };
 const TABLES: Record<string, string> = { users: 'Usuários', organizations: 'Organizações', organization_members: 'Integrantes de organizações', access_requests: 'Pedidos de acesso',
-  organization_invitations: 'Convites de organização', committees: 'Comissões', committee_members: 'Integrantes de comissões', audit_logs: 'Registros de auditoria' };
+  organization_invitations: 'Convites de organização', committees: 'Comissões', committee_members: 'Integrantes de comissões', meetings: 'Reuniões',
+  meeting_participants: 'Convidados de reuniões', meeting_series: 'Repetições de reuniões', meeting_files: 'Anexos de reuniões', meeting_minutes: 'Atas',
+  minutes_responses: 'Respostas às atas', minutes_versions: 'Versões reprovadas das atas', minutes_version_answers: 'Respostas das versões reprovadas', meeting_polls: 'Votações', poll_votes: 'Votos', user_profile_photos: 'Fotos de perfil', audit_logs: 'Registros de auditoria' };
 
 export default function AdminMonitoringReportsScreen() {
   const { token, role, getSession } = useAuth(); const { colors } = useTheme();

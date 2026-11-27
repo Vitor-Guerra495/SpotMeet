@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, ActivityIndicator, type ViewStyle } from 'react-native';
 import { Ionicons, type IoniconsIconName } from '@react-native-vector-icons/ionicons';
 import { useTheme } from '../../context/ThemeContext';
@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FormScrollView from '../forms/FormScrollView';
 import ToastHost from '../ui/ToastHost';
 import ConfirmationHost from '../ui/ConfirmationHost';
+import HelpCenter from '../settings/HelpCenter';
+import { ADMIN_ACCESS, type HelpProfile } from '../../utils/helpTopics';
 
 export function AdminHeader({ title, subtitle, refreshing, onRefresh, disabled }: { title: string; subtitle: string; refreshing?: boolean; onRefresh?: () => void; disabled?: boolean }) {
   const { colors } = useTheme(); const insets = useSafeAreaInsets();
@@ -14,7 +16,27 @@ export function AdminHeader({ title, subtitle, refreshing, onRefresh, disabled }
     <Text style={[styles.subtitle, { color: colors.subtext }]}>{subtitle}</Text></View>
     {onRefresh && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Atualizar" disabled={disabled} style={styles.iconButton} onPress={onRefresh}>
       {refreshing ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="refresh" size={23} color={colors.primary} />}</TouchableOpacity>}
+    <AdminHelp />
   </View>;
+}
+
+/** "Ajuda" of the four administrator screens: only the administrator part of the manual, in a sheet. */
+function AdminHelp() {
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  const [topicId, setTopicId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [openProfile, setOpenProfile] = useState<HelpProfile | null>('admin');
+  const close = () => { setOpen(false); setTopicId(null); setQuery(''); setOpenProfile('admin'); };
+  return <>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajuda" style={styles.iconButton} onPress={() => setOpen(true)}>
+      <Ionicons name="help-circle-outline" size={25} color={colors.primary} /></TouchableOpacity>
+    <AdminSheet visible={open} title="Ajuda" onClose={close} onBack={topicId ? () => setTopicId(null) : close}>
+      {topicId ? <View style={{ marginBottom: 12 }}><AdminAction label="Voltar à Ajuda" icon="arrow-back-outline" onPress={() => setTopicId(null)} /></View> : null}
+      {open ? <HelpCenter access={ADMIN_ACCESS} topicId={topicId} onOpenTopic={setTopicId} query={query} onQuery={setQuery}
+        openProfile={openProfile} onOpenProfile={setOpenProfile} /> : null}
+    </AdminSheet>
+  </>;
 }
 export function AdminCard({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const { colors } = useTheme(); return <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }, style]}>{children}</View>;

@@ -60,6 +60,19 @@ export const SITUATION_LABELS: Record<AttendanceSituation, string> = {
   PRESENT: 'Presente', EXIT_NOT_RECORDED: 'Presente, saída não registrada', ABSENT: 'Ausente',
 };
 
+/** Confirmation of "Entrada de todos que aceitaram": the server leaves out who did not answer or declined, so it says who stays out. */
+export function entryAllMessage(meeting: Meeting): string {
+  const outside = (meeting.participants ?? []).filter(person => person.enteredAt === null);
+  const count = (response: InvitationResponse) => outside.filter(person => person.response === response).length;
+  const accepted = count('ACCEPTED'), unanswered = count('PENDING'), declined = count('DECLINED');
+  const people = (n: number) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
+  const text = accepted ? `Registrar agora a entrada de ${people(accepted)} que ${accepted === 1 ? 'aceitou' : 'aceitaram'} o convite e ainda não ${accepted === 1 ? 'entrou' : 'entraram'}?`
+    : 'Todos que aceitaram o convite já têm a entrada registrada.';
+  const left = [unanswered ? `${people(unanswered)} que não ${unanswered === 1 ? 'respondeu' : 'responderam'} ao convite` : '',
+    declined ? `${people(declined)} que ${declined === 1 ? 'recusou' : 'recusaram'}` : ''].filter(Boolean);
+  return left.length ? `${text} Ficam de fora ${left.join(' e ')}: se estiverem na reunião, registre a entrada na lista de convidados, uma por uma.` : text;
+}
+
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const LINK_PATTERN = /^https?:\/\/\S+$/i;
 // Same rule as the server: a host with a dot; the https:// is added when missing.

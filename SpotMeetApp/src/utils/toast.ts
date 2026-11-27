@@ -11,17 +11,28 @@ export interface ToastPayload {
 }
 
 type ToastHandler = (toast: ToastPayload) => void;
+type CloseHandler = (id: number) => void;
 
 const hosts = new Set<ToastHandler>();
+const closers = new Set<CloseHandler>();
 let nextId = 1;
 
 /**
  * The ToastHost registers itself here so that plain functions (outside React
  * components) can raise a notification without needing a hook.
  */
-export function registerToastHost(show: ToastHandler): () => void {
+export function registerToastHost(show: ToastHandler, close?: CloseHandler): () => void {
   hosts.add(show);
-  return () => { hosts.delete(show); };
+  if (close) closers.add(close);
+  return () => { hosts.delete(show); if (close) closers.delete(close); };
+}
+
+/**
+ * Every host shows the same toast, so one closed by touch also leaves the
+ * others, such as the copy of the root screen under an open sheet.
+ */
+export function closeToast(id: number): void {
+  [...closers].forEach(close => close(id));
 }
 
 export function isToastHostMounted(): boolean {

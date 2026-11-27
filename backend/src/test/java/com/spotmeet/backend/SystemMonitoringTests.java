@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import javax.sql.DataSource;
 import java.sql.*;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,9 +68,12 @@ class SystemMonitoringTests {
         when(probeResult.next()).thenReturn(true); when(probeResult.getInt(1)).thenReturn(1);
         when(summary.executeQuery(anyString())).thenReturn(summaryResult);
         when(summaryResult.next()).thenReturn(true);
-        Map<String, Long> values = Map.of("size_bytes", 123456L, "users", 3L, "organizations", 2L,
+        Map<String, Long> values = new HashMap<>(Map.of("size_bytes", 123456L, "users", 3L, "organizations", 2L,
                 "organization_members", 4L, "access_requests", 1L, "organization_invitations", 2L,
-                "committees", 1L, "committee_members", 3L, "audit_logs", 9L);
+                "committees", 1L, "committee_members", 3L, "audit_logs", 9L));
+        values.putAll(Map.of("meetings", 5L, "meeting_participants", 12L, "meeting_series", 1L, "meeting_files", 2L,
+                "meeting_minutes", 1L, "minutes_responses", 3L, "meeting_polls", 2L, "poll_votes", 6L, "user_profile_photos", 1L));
+        values.putAll(Map.of("minutes_versions", 1L, "minutes_version_answers", 2L));
         when(summaryResult.getLong(anyString())).thenAnswer(call -> values.get(call.getArgument(0)));
         monitoring = new SystemMonitoringService();
         ReflectionTestUtils.setField(monitoring, "dataSource", source);
@@ -99,7 +103,10 @@ class SystemMonitoringTests {
         var result = monitoring.collect().getDatabase();
         assertEquals("ONLINE", result.getStatus()); assertEquals("qa_monitoring", result.getName());
         assertEquals("18.0", result.getVersion()); assertEquals(123456L, result.getSizeBytes());
-        assertEquals(8, result.getTableRows().size()); assertEquals(2L, result.getTableRows().get("organization_invitations"));
+        assertEquals(19, result.getTableRows().size()); assertEquals(2L, result.getTableRows().get("organization_invitations"));
+        assertEquals(2L, result.getTableRows().get("minutes_version_answers"));
+        assertEquals(6L, result.getTableRows().get("poll_votes")); assertEquals("audit_logs", List.copyOf(result.getTableRows().keySet()).get(18));
+        for (String table : result.getTableRows().keySet()) verify(summary).executeQuery(contains("(SELECT count(*) FROM " + table + ") AS " + table));
         assertNotNull(result.getResponseTimeMs()); assertTrue(result.getResponseTimeMs() >= 0);
         verify(connection).setReadOnly(true); verify(connection).close();
         verify(probe).setQueryTimeout(3); verify(summary).setQueryTimeout(3);
