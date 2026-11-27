@@ -9,12 +9,14 @@ import { useTheme, ThemeType } from '../context/ThemeContext';
 import { useProfilePhoto } from '../context/ProfilePhotoContext';
 import { useBiometric } from '../context/BiometricContext';
 import { API_BASE_URL } from '../config/api';
+import { fetchWithin, NO_ANSWER } from '../utils/apiRequest';
 import { showAlert, confirmAction } from '../utils/alerts';
 import ToastHost from '../components/ui/ToastHost';
 import ConfirmationHost from '../components/ui/ConfirmationHost';
 import { notifySync } from '../utils/syncBus';
 import { requestConfirmation } from '../utils/confirmation';
-import { setLeaveGuard } from '../utils/leaveGuard';
+import { interceptLeave, setLeaveGuard } from '../utils/leaveGuard';
+import { openMeeting } from '../utils/meetingLinks';
 import { PASSWORD_REGEX, isValidEmail, normalizeEmail, isValidOtp, normalizeOtp, isValidName, normalizeName } from '../utils/validators';
 import FormField from '../components/forms/FormField';
 import PasswordInput from '../components/forms/PasswordInput';
@@ -27,7 +29,7 @@ import ProfilePhotoEditor from '../components/profile/ProfilePhotoEditor';
 import UserAvatar from '../components/profile/UserAvatar';
 import AttendanceReport from '../components/settings/AttendanceReport';
 import HelpCenter from '../components/settings/HelpCenter';
-import type { HelpProfile } from '../utils/helpTopics';
+import { BASIC_ACCESS, helpAccessFrom, type HelpAccess, type HelpProfile } from '../utils/helpTopics';
 
 type PresenceStatus = 'PRESENT' | 'AWAY' | 'BUSY';
 type SettingsSection = 'menu' | 'profile' | 'security' | 'report' | 'help';
@@ -41,10 +43,12 @@ const EMPTY_EMAIL: EmailValues = { currentCode: '', newEmail: '', newEmailCode: 
 // Ajustes opens on a menu; each item opens one page with a back arrow.
 const SECTION_TITLES: Record<SettingsSection, [string, string]> = {
   menu: ['Ajustes', 'Perfil e preferências.'], profile: ['Perfil', 'Foto, nome, e-mail e tema.'],
-  security: ['Segurança', 'Senha e biometria'],
+  security: ['Segurança', 'Senha, biometria e exclusão da conta'],
   report: ['Meu Relatório', 'Reuniões em que você registrou entrada.'], help: ['Ajuda', 'Manual de utilização do SpotMeet.'],
 };
 const STATUS_OPTIONS: [PresenceStatus, string][] = [['PRESENT', 'Presente'], ['AWAY', 'Ausente'], ['BUSY', 'Ocupado']];
+// Typed by the person to delete the account; the server checks the same word.
+const DELETE_WORD = 'EXCLUIR';
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && !(error instanceof TypeError) ? error.message : fallback;
@@ -73,6 +77,9 @@ export default function SettingsScreen({ navigation, route }: any) {
   const [helpTopic, setHelpTopic] = useState<string | null>(null);
   const [helpQuery, setHelpQuery] = useState('');
   const [helpProfile, setHelpProfile] = useState<HelpProfile | null>('all');
+  const [helpAccess, setHelpAccess] = useState<HelpAccess | null>(null);
+  const [helpOffline, setHelpOffline] = useState(false);
+  const [helpAttempt, setHelpAttempt] = useState(0);
   const profileScroll = useRef(new Animated.Value(0)).current;
 
   const profileForm = useForm<ProfileValues>({ defaultValues: { name: '', bio: '' }, mode: 'onBlur' });
@@ -95,6 +102,13 @@ export default function SettingsScreen({ navigation, route }: any) {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // Accounts created with Google have a random password nobody knows; a code sent to the account e-mail replaces it.
+  const [passwordByCode, setPasswordByCode] = useState(false);
+  const [passwordCode, setPasswordCode] = useState('');
+  const [passwordCodeError, setPasswordCodeError] = useState('');
+  const [passwordCodeSent, setPasswordCodeSent] = useState(false);
+  const [sendingPasswordCode, setSendingPasswordCode] = useState(false);
+  const [passwordCodeCooldown, setPasswordCodeCooldown] = useState(0);
 
   const emailForm = useForm<EmailValues>({ defaultValues: { ...EMPTY_EMAIL }, mode: 'onBlur' });
   const emailValues = useWatch({ control: emailForm.control });
@@ -118,6 +132,11 @@ export default function SettingsScreen({ navigation, route }: any) {
   const profileReadVersion = useRef(0);
   const themePreviewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingTheme = useRef<ThemeType | null>(null);
+
+  const [deleteWord, setDeleteWord] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const deleteRequestPending = useRef(false);
 
   const [emailModalVisible, setEmailModalVisible] = useState(false);
   const [emailStep, setEmailStep] = useState<1 | 2>(1);
@@ -178,6 +197,10 @@ export default function SettingsScreen({ navigation, route }: any) {
     setShowNewPassword(false);
     setShowConfirmPassword(false);
     setPasswordError('');
+    setPasswordByCode(false);
+    setPasswordCode('');
+    setPasswordCodeError('');
+    setPasswordCodeSent(false);
   };
 
   // Profile reads happen on focus or retry, never on a polling timer.
@@ -297,6 +320,26 @@ export default function SettingsScreen({ navigation, route }: any) {
     }
   }, [openParam, navigation]));
 
+  // A meeting of the report opens on the Reuniões tab; the leave guard is asked first, as on a tab press.
+  const openReportMeeting = (meetingId: number) => {
+    const open = () => openMeeting(meetingId, () => navigation.navigate('Meetings'));
+    if (!interceptLeave(open)) open();
+  };
+
+  // The president and leader parts of the manual appear only for who presides a committee or leads an organization.
+  const helpOpen = section === 'help';
+  useEffect(() => {
+    if (!helpOpen || !token) return undefined;
+    let current = true;
+    setHelpAccess(null); setHelpOffline(false);
+    const read = (path: string) => fetch(`${API_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); });
+    Promise.all([read('/organizations/mine'), read('/committees/presided')])
+      .then(([organizations, presided]) => { if (current) setHelpAccess(helpAccessFrom(organizations, presided)); })
+      .catch(() => { if (current) { setHelpAccess(BASIC_ACCESS); setHelpOffline(true); } });
+    return () => { current = false; };
+  }, [helpOpen, token, helpAttempt]);
+
   const changeSection = (next: SettingsSection) => {
     if (!isCurrentScreen() || passwordRequestPending.current) return;
     if (next !== sectionRef.current && askUnsaved(() => switchSection(next))) return;
@@ -311,7 +354,7 @@ export default function SettingsScreen({ navigation, route }: any) {
       cancelThemePreview();
       void setTheme(nextTheme, false);
     }
-    if (next !== 'security') clearPasswords();
+    if (next !== 'security') { clearPasswords(); setDeleteWord(''); setDeleteError(''); }
     if (next !== 'help') { setHelpTopic(null); setHelpQuery(''); setHelpProfile('all'); }
     sectionRef.current = next;
     setSection(next);
@@ -495,6 +538,158 @@ export default function SettingsScreen({ navigation, route }: any) {
       if (isCurrentScreen()) setChangingPassword(false);
     }
   };
+
+  // The account is deleted at once: the word EXCLUIR, the device check when the biometric lock is on,
+  // and then the session ends here (the server already refuses the old tokens on every device).
+  const handleDeleteAccount = async () => {
+    if (!isCurrentScreen() || sectionRef.current !== 'security' || deleteRequestPending.current || passwordRequestPending.current) return;
+    if (deleteWord.trim() !== DELETE_WORD) { setDeleteError(`Digite ${DELETE_WORD} para confirmar a exclusão da conta.`); return; }
+    setDeleteError('');
+    deleteRequestPending.current = true;
+    setDeletingAccount(true);
+    try {
+      if (!await biometric.confirmIdentity()) {
+        if (isCurrentScreen()) setDeleteError('Confirme com a biometria para excluir a conta.');
+        return;
+      }
+      if (!isCurrentScreen()) return;
+      let response: Response;
+      try {
+        response = await fetchWithin(`${API_BASE_URL}/users/me`, {
+          method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmation: DELETE_WORD }),
+        });
+      } catch {
+        if (isCurrentScreen()) setDeleteError(NO_ANSWER);
+        return;
+      }
+      const data: unknown = await response.json().catch(() => null);
+      if (!isCurrentScreen()) return;
+      if (!response.ok) {
+        setDeleteError(response.status < 500 && data && typeof data === 'object' && 'message' in data && typeof data.message === 'string'
+          ? data.message : 'Não foi possível excluir a conta. Tente novamente.');
+        return;
+      }
+      const endedVersion = await endSession();
+      if (getSession().version === endedVersion && getSession().token === null) {
+        showAlert('Conta excluída', 'Sua conta foi excluída e a sessão foi encerrada em todos os aparelhos.');
+      }
+    } finally {
+      deleteRequestPending.current = false;
+      if (isCurrentScreen()) setDeletingAccount(false);
+    }
+  };
+
+  const togglePasswordByCode = () => {
+    if (!isCurrentScreen() || sectionRef.current !== 'security' || passwordRequestPending.current) return;
+    const next = !passwordByCode;
+    clearPasswords();
+    setPasswordByCode(next);
+  };
+
+  // Uses the password recovery code: it goes to the account e-mail and replaces the current password.
+  const sendPasswordCode = async () => {
+    if (!isCurrentScreen() || sectionRef.current !== 'security' || passwordRequestPending.current || passwordCodeCooldown > 0) return;
+    setPasswordError('');
+    if (!isValidEmail(email)) {
+      setPasswordError('Não foi possível identificar o e-mail da conta. Volte e abra Segurança de novo.');
+      return;
+    }
+    passwordRequestPending.current = true;
+    setSendingPasswordCode(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizeEmail(email) }),
+      });
+      await readResponse(response, 'Não foi possível enviar o código. Tente novamente.');
+      if (!isCurrentScreen()) return;
+      setPasswordCodeSent(true);
+      setPasswordCode('');
+      setPasswordCodeError('');
+      setPasswordCodeCooldown(60);
+      showAlert('Código enviado', `Confira o e-mail ${email}.`);
+    } catch (error) {
+      if (isCurrentScreen()) setPasswordError(errorMessage(error, 'Não foi possível enviar o código. Tente novamente.'));
+    } finally {
+      passwordRequestPending.current = false;
+      if (isCurrentScreen()) setSendingPasswordCode(false);
+    }
+  };
+
+  const handlePasswordCodeChange = (text: string) => {
+    if (!isCurrentScreen() || sectionRef.current !== 'security' || passwordRequestPending.current) return;
+    setPasswordCode(normalizeOtp(text));
+    setPasswordCodeError('');
+    setPasswordError('');
+  };
+
+  const handleSetPasswordByCode = async () => {
+    if (!isCurrentScreen() || sectionRef.current !== 'security' || passwordRequestPending.current) return;
+    setPasswordError('');
+    if (!passwordCodeSent) {
+      setPasswordError('Toque em "Enviar código" e confira o seu e-mail.');
+      return;
+    }
+    if (!isValidOtp(passwordCode)) {
+      setPasswordCodeError('Digite o código de 6 dígitos recebido por e-mail.');
+      return;
+    }
+    if (!PASSWORD_REGEX.test(newPassword)) {
+      passwordForm.setError('newPassword', { type: 'validate', message: 'Use pelo menos 6 caracteres, com maiúscula, minúscula e número.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      passwordForm.setError('confirmPassword', { type: 'validate', message: 'A confirmação não coincide com a nova senha.' });
+      return;
+    }
+    passwordRequestPending.current = true;
+    setChangingPassword(true);
+    try {
+      if (!await biometric.confirmIdentity()) {
+        if (isCurrentScreen()) setPasswordError('Confirme com a biometria para definir a senha.');
+        return;
+      }
+      if (!isCurrentScreen()) return;
+      const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizeEmail(email), token: passwordCode, newPassword }),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!isCurrentScreen()) return;
+      if (!response.ok) {
+        if (response.status < 500 && data && typeof data === 'object') {
+          mapFieldErrors(data as Record<string, unknown>, 'password');
+        }
+        const message = response.status < 500 && data && typeof data === 'object'
+          && 'message' in data && typeof data.message === 'string' ? data.message : 'Não foi possível definir a senha. Tente novamente.';
+        if (response.status === 400 && /código/i.test(message)) {
+          setPasswordCodeError(message);
+          return;
+        }
+        throw new Error(message);
+      }
+      if (!data || typeof data !== 'object' || !('success' in data) || data.success !== true) {
+        throw new Error('Não foi possível confirmar a nova senha.');
+      }
+      await biometric.keepForPasswordChange();
+      const endedVersion = await endSession();
+      if (getSession().version === endedVersion && getSession().token === null) {
+        showAlert('Sucesso', 'Senha definida. Entre novamente com a nova senha.');
+      }
+    } catch (error) {
+      if (isCurrentScreen()) setPasswordError(errorMessage(error, 'Não foi possível definir a senha. Tente novamente.'));
+    } finally {
+      passwordRequestPending.current = false;
+      if (isCurrentScreen()) setChangingPassword(false);
+    }
+  };
+
+  useEffect(() => {
+    if (passwordCodeCooldown <= 0) return;
+    const timer = setInterval(() => setPasswordCodeCooldown(previous => Math.max(0, previous - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [passwordCodeCooldown]);
 
   const handleLogout = () => {
     // The dialog closes right away; clearing the saved session on the device continues in the background.
@@ -848,7 +1043,8 @@ export default function SettingsScreen({ navigation, route }: any) {
               field.onChange(value); profileForm.clearErrors('bio'); setProfileError('');
             }} />
         )} />
-      <FormField label="E-mail" value={email} editable={false} icon="mail-outline"
+      {/* A read-only single-line field on Android shows the end of a long address; wrapping shows all of it. */}
+      <FormField label="E-mail" value={email} editable={false} multiline scrollEnabled={false} icon="mail-outline"
         trailing={<TouchableOpacity accessibilityRole="button" accessibilityLabel="Alterar e-mail"
           disabled={savingSection !== null || changingPassword} onPress={openEmailChangeModal} style={styles.emailAction}>
           <Text style={[styles.emailActionText, { color: accent }]}>Alterar</Text>
@@ -910,7 +1106,7 @@ export default function SettingsScreen({ navigation, route }: any) {
       {menuItem('report', 'bar-chart-outline', 'Meu Relatório de Reuniões', 'Suas presenças por período e comissão.')}
       {menuItem('help', 'help-circle-outline', 'Ajuda', 'Manual de utilização do SpotMeet.')}
       <Text style={[styles.label, { color: colors.subtext, marginTop: 14 }]}>CONTA</Text>
-      {menuItem('security', 'shield-checkmark-outline', 'Segurança', 'Senha e biometria')}
+      {menuItem('security', 'shield-checkmark-outline', 'Segurança', 'Senha, biometria e exclusão da conta')}
       <Text style={[styles.label, { color: colors.subtext, marginTop: 14 }]}>STATUS DE PRESENÇA</Text>
       <View accessibilityRole="radiogroup" style={styles.optionsRow}>
         {STATUS_OPTIONS.map(([value, label]) => (
@@ -940,18 +1136,54 @@ export default function SettingsScreen({ navigation, route }: any) {
       <View style={styles.sectionIntro}>
         <Ionicons name="shield-checkmark-outline" size={25} color={accent} />
         <View style={styles.introText}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Altere sua senha</Text>
-          <Text style={[styles.description, { color: colors.subtext }]}>Após salvar, entre novamente com a nova senha.</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{passwordByCode ? 'Defina sua senha' : 'Altere sua senha'}</Text>
+          <Text style={[styles.description, { color: colors.subtext }]}>{passwordByCode
+            ? 'O código enviado ao e-mail da conta substitui a senha atual. Após salvar, entre novamente com a nova senha.'
+            : 'Após salvar, entre novamente com a nova senha.'}</Text>
         </View>
       </View>
-      {renderPassword('currentPassword', 'Senha atual', 'Digite sua senha atual')}
+      {passwordByCode ? <>
+        <Text style={[styles.description, styles.codeHint, { color: colors.subtext }]}>O código será enviado para {email}.</Text>
+        {passwordCodeSent && <OtpInput label="Código do e-mail" value={passwordCode} editable={!changingPassword}
+          error={passwordCodeError} onChangeText={handlePasswordCodeChange} />}
+        <FormButton secondary icon="mail-outline" onPress={sendPasswordCode} loading={sendingPasswordCode}
+          disabled={changingPassword || passwordCodeCooldown > 0}
+          label={!passwordCodeSent ? 'Enviar código' : passwordCodeCooldown > 0 ? `Reenviar código em ${passwordCodeCooldown}s` : 'Reenviar código'} />
+      </> : renderPassword('currentPassword', 'Senha atual', 'Digite sua senha atual')}
+      <TouchableOpacity accessibilityRole="button" disabled={changingPassword || sendingPasswordCode} onPress={togglePasswordByCode} style={styles.link}>
+        <Text style={[styles.linkText, { color: accent }]}>{passwordByCode ? 'Usar a senha atual'
+          : 'Entrou com o Google ou esqueceu a senha atual? Receber código por e-mail'}</Text>
+      </TouchableOpacity>
       {renderPassword('newPassword', 'Nova senha', 'Digite a nova senha')}
       {renderPassword('confirmPassword', 'Confirmar nova senha', 'Repita a nova senha')}
       <View style={[styles.rules, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <PasswordRules password={newPassword} confirmation={confirmPassword} />
       </View>
       {feedback(passwordError)}
-      <BiometricSettings disabled={changingPassword || savingSection !== null} />
+      {passwordByCode
+        ? <FormButton label="Definir Senha" icon="shield-checkmark-outline" onPress={handleSetPasswordByCode}
+            loading={changingPassword} disabled={sendingPasswordCode} />
+        : <FormButton label="Alterar Senha" icon="shield-checkmark-outline" onPress={handleChangePassword} loading={changingPassword} />}
+      <View style={styles.biometricGap} />
+      <BiometricSettings disabled={changingPassword || sendingPasswordCode || savingSection !== null || deletingAccount} />
+      <View style={styles.biometricGap} />
+      <Text style={[styles.label, { color: colors.danger }]}>EXCLUIR CONTA</Text>
+      <Text style={[styles.description, { color: colors.subtext, marginBottom: 12 }]}>
+        A conta é excluída na hora, a sessão termina em todos os aparelhos e não há como recuperar. Nas organizações, comissões e
+        reuniões, seu nome passa a aparecer como "Usuário excluído", e o e-mail fica livre para um novo cadastro. Quem é dono de
+        uma organização precisa antes passar a posse para outra pessoa ou excluir a organização.
+      </Text>
+      <FormField label={`Digite ${DELETE_WORD} para confirmar`} placeholder={DELETE_WORD} value={deleteWord} maxLength={20}
+        autoCapitalize="characters" autoCorrect={false} editable={!deletingAccount}
+        onChangeText={value => { setDeleteWord(value); setDeleteError(''); }} />
+      {feedback(deleteError)}
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Excluir minha conta"
+        accessibilityState={{ disabled: deleteWord.trim() !== DELETE_WORD || deletingAccount || changingPassword, busy: deletingAccount }}
+        disabled={deleteWord.trim() !== DELETE_WORD || deletingAccount || changingPassword} onPress={handleDeleteAccount}
+        style={[styles.logout, { borderColor: colors.danger, opacity: deleteWord.trim() === DELETE_WORD ? 1 : 0.5 }]}>
+        {deletingAccount ? <ActivityIndicator color={colors.danger} /> : <Ionicons name="trash-outline" size={21} color={colors.danger} />}
+        <Text style={[styles.optionLabel, { color: colors.danger }]}>Excluir minha conta</Text>
+      </TouchableOpacity>
     </>
   );
 
@@ -976,19 +1208,16 @@ export default function SettingsScreen({ navigation, route }: any) {
       : <>
         <FormScrollView key={`${section}:${helpTopic ?? ''}`} contentContainerStyle={styles.content} scrollEventThrottle={16}
           onScroll={section === 'profile' ? Animated.event([{ nativeEvent: { contentOffset: { y: profileScroll } } }], { useNativeDriver: false }) : undefined}
-          footer={section === 'menu' || section === 'report' || section === 'help' ? undefined :
+          footer={section !== 'profile' ? undefined :
           <View style={[styles.footer, { backgroundColor: colors.background, borderTopColor: colors.border }]}>
-          {section === 'profile' && profileUnsaved
-            ? <Text style={[styles.description, { color: colors.subtext }]}>Alterações não salvas</Text> : null}
-          {section === 'profile'
-            ? <FormButton label="Salvar Alterações" icon="save-outline" onPress={() => { void handleSaveProfile(); }}
-                loading={savingSection === 'profile'} disabled={savingSection !== null || changingPassword || !profileUnsaved} />
-            : <FormButton label="Alterar Senha" icon="shield-checkmark-outline" onPress={handleChangePassword} loading={changingPassword} />}
+          {profileUnsaved ? <Text style={[styles.description, { color: colors.subtext }]}>Alterações não salvas</Text> : null}
+          <FormButton label="Salvar Alterações" icon="save-outline" onPress={() => { void handleSaveProfile(); }}
+            loading={savingSection === 'profile'} disabled={savingSection !== null || changingPassword || !profileUnsaved} />
           </View>
         }>
           {section === 'menu' ? renderMenu() : section === 'profile' ? renderProfile() : section === 'security' ? renderSecurity()
-            : section === 'report' ? <AttendanceReport token={token} /> : <HelpCenter topicId={helpTopic} onOpenTopic={setHelpTopic}
-              query={helpQuery} onQuery={setHelpQuery} openProfile={helpProfile} onOpenProfile={setHelpProfile} />}
+            : section === 'report' ? <AttendanceReport token={token} onOpenMeeting={openReportMeeting} /> : <HelpCenter access={helpAccess} offline={helpOffline}
+              onRetry={() => setHelpAttempt(value => value + 1)} topicId={helpTopic} onOpenTopic={setHelpTopic} query={helpQuery} onQuery={setHelpQuery} openProfile={helpProfile} onOpenProfile={setHelpProfile} />}
         </FormScrollView>
       </>}
       <Modal visible={emailModalVisible} transparent animationType="slide" onRequestClose={closeEmailChangeModal}>
@@ -1102,5 +1331,6 @@ const styles = StyleSheet.create({
   progress: { flexDirection: 'row', gap: 6, marginBottom: 16 },
   progressStep: { flex: 1, height: 4, borderRadius: 2 },
   link: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
+  codeHint: { marginBottom: 12 }, biometricGap: { height: 20 },
   linkText: { alignSelf: 'stretch', fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
 });

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,9 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
     List<MeetingParticipant> findByMeetingIdIn(Collection<Long> meetingIds);
 
     Optional<MeetingParticipant> findByMeetingIdAndUserId(Long meetingId, Long userId);
+
+    /** Invitations to meetings that have not started yet. */
+    List<MeetingParticipant> findByUserIdAndMeetingStartsAtAfter(Long userId, LocalDateTime time);
 
     /** Serializes entry, exit and answer writes of the same person in the same meeting. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

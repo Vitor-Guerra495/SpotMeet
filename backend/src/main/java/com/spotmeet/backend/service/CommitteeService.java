@@ -366,7 +366,7 @@ public class CommitteeService {
                 .collect(Collectors.toSet());
         return organizationMemberRepo.findByOrganizationId(committee.getOrganization().getId()).stream()
                 .map(OrganizationMember::getUser)
-                .filter(user -> !linked.contains(user.getId()))
+                .filter(user -> !linked.contains(user.getId()) && !user.isDeleted())
                 .sorted(Comparator.comparing(User::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(user -> new InviteCandidateDTO(user.getId(), user.getName(), user.getEmail()))
                 .toList();
@@ -385,8 +385,10 @@ public class CommitteeService {
         if (!member) {
             requireOrganizationLeader(user, committee.getOrganization().getId());
         }
+        // The meeting form invites from this list, so a deleted account is left out.
         return committeeMemberRepo.findByCommitteeIdAndStatus(committeeId, CommitteeMembershipStatus.ACTIVE)
                 .stream()
+                .filter(cm -> !cm.getUser().isDeleted())
                 .map(CommitteeMemberResponseDTO::fromEntity)
                 .toList();
     }

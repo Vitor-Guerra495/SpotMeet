@@ -14,6 +14,8 @@ import java.util.Optional;
 public interface OrganizationInvitationRepository extends JpaRepository<OrganizationInvitation, Long> {
     Optional<OrganizationInvitation> findByOrganizationIdAndUserId(Long organizationId, Long userId);
 
+    List<OrganizationInvitation> findByUserIdAndStatus(Long userId, InvitationStatus status);
+
     // Read the destination without caching the invitation before the organization lock.
     @Query("SELECT i.organization.id FROM OrganizationInvitation i WHERE i.id = :id AND i.user.id = :userId")
     Optional<Long> findOrganizationIdForRecipient(@Param("id") Long id, @Param("userId") Long userId);

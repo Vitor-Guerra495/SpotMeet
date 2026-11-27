@@ -72,4 +72,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
 
     /** Approved organizations that chose to appear in the list of the Entrar tab. */
     List<Organization> findByApprovedTrueAndListedTrueOrderByNameAsc();
+
+    /** Whether the user owns some organization (the account cannot be deleted while it does). */
+    boolean existsByOwnerId(Long ownerId);
 }

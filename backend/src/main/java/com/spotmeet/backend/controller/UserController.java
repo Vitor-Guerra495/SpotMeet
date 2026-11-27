@@ -5,6 +5,7 @@ import com.spotmeet.backend.exception.TooManyAttemptsException;
 import com.spotmeet.backend.dto.*;
 import com.spotmeet.backend.model.User;
 import com.spotmeet.backend.security.JwtUtil;
+import com.spotmeet.backend.service.AccountDeletionService;
 import com.spotmeet.backend.service.UserService;
 import io.jsonwebtoken.JwtException;
 import jakarta.validation.Valid;
@@ -29,6 +30,9 @@ public class UserController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private AccountDeletionService accountDeletionService;
 
     @Autowired
     private JwtUtil jwtUtil;
@@ -71,6 +75,20 @@ public class UserController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Erro ao atualizar perfil: " + e.getMessage());
         }
+    }
+
+    /**
+     * DELETE /api/users/me
+     * Deletes the account of the authenticated user, confirmed with the word EXCLUIR. The global handler answers 409 with
+     * the message for a wrong word, the system administrator or an organization owner.
+     */
+    @DeleteMapping("/me")
+    public ResponseEntity<?> deleteMyAccount(@RequestBody(required = false) DeleteAccountDTO dto, Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Usuário não autenticado.");
+        }
+        accountDeletionService.deleteAccount(authentication.getName(), dto == null ? null : dto.getConfirmation());
+        return ResponseEntity.ok(Map.of("success", true, "message", "Conta excluída."));
     }
 
     /**

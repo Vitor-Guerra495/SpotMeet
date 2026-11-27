@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, BackHandler, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@react-native-vector-icons/ionicons';
 import { useAuth } from '../../context/AuthContext';
@@ -8,6 +8,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { confirmAction } from '../../utils/alerts';
 import FormButton from '../forms/FormButton';
 import ConfirmationHost from '../ui/ConfirmationHost';
+
+const SPLASH_BACKGROUND = '#1E1E2E';
 
 export default function BiometricGate({ children }: { children: React.ReactNode }) {
   const biometric = useBiometric();
@@ -97,10 +99,12 @@ export default function BiometricGate({ children }: { children: React.ReactNode 
         </ScrollView>
       </View>
     </Modal>
+    {/* Hides the screens in the recent apps list. It repeats the opening screen of the app (splash in app.json),
+        so coming back before the lock time does not look like the lock screen. */}
     <Modal visible={biometric.covered} animationType="none" statusBarTranslucent onRequestClose={() => {}}>
-      <View style={[styles.loading, { backgroundColor: colors.background }]}>
-        <Ionicons name="lock-closed-outline" size={40} color={colors.primary} />
-        <Text style={[styles.title, { color: colors.text }]}>SpotMeet</Text>
+      <View style={[styles.loading, { backgroundColor: SPLASH_BACKGROUND }]}>
+        <Image source={require('../../../assets/splash-icon.png')} style={styles.splash} resizeMode="contain"
+          accessibilityLabel="SpotMeet" />
       </View>
     </Modal>
   </View>;
@@ -109,6 +113,7 @@ export default function BiometricGate({ children }: { children: React.ReactNode 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
+  splash: { width: 200, height: 200 },
   lockContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 18 },
   symbol: { padding: 24, borderRadius: 28 },
   title: { fontSize: 25, fontWeight: '700', textAlign: 'center' },

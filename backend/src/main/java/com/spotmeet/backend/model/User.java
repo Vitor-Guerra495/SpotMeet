@@ -17,6 +17,9 @@ import java.util.List;
 @Table(name = "users")
 public class User implements UserDetails {
 
+    /** Domain of the address given to a deleted account. ".invalid" is reserved (RFC 2606) and never receives e-mail. */
+    public static final String DELETED_EMAIL_DOMAIN = "@spotmeet.invalid";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -94,6 +97,10 @@ public class User implements UserDetails {
     @Column(name = "new_email_token_expires_at")
     private LocalDateTime newEmailTokenExpiresAt;
 
+    /** Set when the person deletes the account: the row stays, with the personal data erased, so meetings and lists keep it as "Usuário excluído". */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     /*
      * The user-organization association is managed exclusively through OrganizationMember.
      * A user may belong to several organizations with different roles.
@@ -160,6 +167,10 @@ public class User implements UserDetails {
 
     public boolean isEmailVerified() { return emailVerified; }
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
+
+    public LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
+    public boolean isDeleted() { return deletedAt != null; }
 
     public Instant getTokensValidAfter() { return tokensValidAfter; }
     public void setTokensValidAfter(Instant tokensValidAfter) { this.tokensValidAfter = tokensValidAfter; }
