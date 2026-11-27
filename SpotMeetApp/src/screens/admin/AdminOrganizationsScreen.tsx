@@ -148,7 +148,7 @@ export default function AdminOrganizationsScreen({ route }: Props) {
   </View> : <AdminAction label={org.approved ? 'Bloquear Organização' : 'Aprovar Organização'} onPress={() => changeState(org, org.approved ? 'block' : 'approve')} disabled={operation.busy || operation.confirming} danger={org.approved} icon={org.approved ? 'ban-outline' : 'checkmark-outline'} />;
   if (!isAdmin) return <View style={styles.container}><AdminHeader title="Organizações" subtitle="Área administrativa" /><AdminEmpty text="Acesso restrito a administradores." /></View>;
   return <KeyboardAvoidingView behavior="padding" style={styles.container}>
-    <AdminHeader title={pendingMode ? 'Aprovações' : 'Organizações'} subtitle={pendingMode ? `${loaded ? pendingOrgs.length : '...'} organizações pendentes` : 'Busca global e situação das organizações'} onRefresh={refresh} refreshing={refreshing} disabled={paused || refreshing} />
+    <AdminHeader title={pendingMode ? 'Aprovações' : 'Organizações'} subtitle={pendingMode ? (loaded && pendingOrgs.length === 1 ? '1 organização pendente' : `${loaded ? pendingOrgs.length : '...'} organizações pendentes`) : 'Busca global e situação das organizações'} onRefresh={refresh} refreshing={refreshing} disabled={paused || refreshing} />
     <View style={styles.search}><FormField label="Buscar organização" placeholder="Buscar por nome, #chave ou responsável..." value={search} icon="search-outline" onChangeText={value => { if (operation.isCurrent() && !operation.blocked()) setSearch(value); }} />
       {!pendingMode && <ScrollView horizontal showsHorizontalScrollIndicator={false}><View style={styles.filters}>{FILTERS.map(item => <TouchableOpacity key={item.value} accessibilityRole="button" accessibilityState={{ selected: filter === item.value }}
         style={[styles.filter, filter === item.value && { backgroundColor: colors.primary }]} onPress={() => { if (operation.isCurrent() && !operation.blocked()) setFilter(item.value); }}>
@@ -163,7 +163,9 @@ export default function AdminOrganizationsScreen({ route }: Props) {
           <Text style={styles.caption}>{item.accessKey}</Text></View><StatusBadge value={item.status} /></View>
         <Text style={styles.caption}>{pendingMode ? `Criada em ${formatTimestamp(item.createdAt)}` : `${formatNumber(item.totalMembers)} membros, ${formatNumber(item.totalCommittees)} comissões`}</Text>
         {pendingMode && <><Text style={styles.caption}>Responsável: {item.ownerName}</Text><Text style={styles.caption}>CNPJ: {item.cnpjMasked ?? 'Não informado'}</Text>
-          {item.resubmittedAt && <Text style={styles.caption}>Reenvio após recusa. Veja a justificativa nos detalhes.</Text>}</>}
+          {item.resubmittedAt && <Text style={styles.caption}>Reenvio após recusa.</Text>}
+          {item.resubmittedAt && item.moderationReason && <Text style={styles.caption}>Motivo da recusa anterior: {item.moderationReason}</Text>}
+          {item.resubmissionNote && <Text style={styles.caption}>Justificativa do dono: {item.resubmissionNote}</Text>}</>}
       </TouchableOpacity>{actions(item)}</AdminCard>}
     />}
     <AdminSheet visible={!!selected || !!moderation} title={moderation ? (moderation.action === 'reject' ? 'Recusar organização' : 'Bloquear organização') : transfer ? 'Transferir liderança' : 'Detalhes da organização'} onClose={moderation ? closeModeration : close} onBack={moderation ? closeModeration : transfer ? leaveTransfer : close} disabled={operation.busy || operation.confirming}>

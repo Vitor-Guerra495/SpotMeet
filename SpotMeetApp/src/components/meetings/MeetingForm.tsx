@@ -5,6 +5,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons';
 import { getDocumentAsync } from 'expo-document-picker';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
+import { requestConfirmation } from '../../utils/confirmation';
 import FormField from '../forms/FormField';
 import FormButton from '../forms/FormButton';
 import FormScrollView from '../forms/FormScrollView';
@@ -13,7 +14,7 @@ import FrequencySheet from './FrequencySheet';
 import InviteesSheet from './InviteesSheet';
 import { useMeetingStyles } from './meetingStyles';
 import {
-  MAX_ATTACHMENT_BYTES, MODALITY_LABELS, PRIORITY_LABELS, capitalize, formatClock, formatDay, formatSize, parseLocal,
+  MAX_ATTACHMENT_BYTES, MODALITY_LABELS, PRIORITY_LABELS, capitalize, formatClock, formatDay, formatDuration, formatSize, parseLocal,
   readCommitteeMembers, recurrenceText, sameDay, toLocalIso, validateLink,
   type CommitteeMemberRow, type Meeting, type MeetingAttachment, type MeetingModality, type MeetingPriority, type PresidedCommittee, type Recurrence,
 } from '../../utils/meetings';
@@ -140,22 +141,34 @@ export default function MeetingForm({ committees, meeting, busy, error, onSubmit
     } catch { setFileError('Não foi possível abrir o arquivo. Tente de novo.'); }
   };
 
-  const submit = handleSubmit(values => {
-    setTried(true);
-    if (committeeId === null || !members || startError || endError) return;
+  const send = (values: Fields, committee: number, rows: CommitteeMemberRow[]) => {
     const startsAt = allDay ? toLocalIso(startOfDay(start)) : toLocalIso(start);
     const endsAt = allDay ? toLocalIso(new Date(startOfDay(end).getTime() + DAY - 60 * 1000)) : toLocalIso(end);
     onSubmit({
-      committeeId,
+      committeeId: committee,
       body: {
         title: values.title.trim(), agenda: values.agenda.trim() || null, modality, priority, allDay, startsAt, endsAt,
         location: modality !== 'ONLINE' ? values.location.trim() || null : null,
         link: modality !== 'IN_PERSON' ? values.link.trim() || null : null,
-        invitedUserIds: members.filter(row => row.role === 'COMMITTEE_ADMIN' || invited.has(row.userId)).map(row => row.userId),
+        invitedUserIds: rows.filter(row => row.role === 'COMMITTEE_ADMIN' || invited.has(row.userId)).map(row => row.userId),
         attachmentFileId: attachment?.kind === 'saved' ? attachment.file.id : null,
         ...(!editing && recurrence ? { recurrence } : {}),
       },
       upload: attachment?.kind === 'new' ? attachment.file : null,
+    });
+  };
+
+  const submit = handleSubmit(values => {
+    setTried(true);
+    if (committeeId === null || !members || startError || endError) return;
+    if (allDay || sameDay(start, end)) { send(values, committeeId, members); return; }
+    // An end on another day usually comes from picking the end time before the start, so the dates are shown before anything is sent.
+    requestConfirmation({
+      title: 'Conferir o horário',
+      message: `A reunião começa ${formatDay(start)}, às ${formatClock(start)}, e termina ${formatDay(end)}, às ${formatClock(end)} `
+        + `(${formatDuration(Math.round((end.getTime() - start.getTime()) / 60000))}). ${editing ? 'Salvar' : 'Agendar'} assim?`,
+      confirmText: editing ? 'Salvar' : 'Agendar', cancelText: 'Corrigir', destructive: false,
+      onConfirm: () => send(values, committeeId, members),
     });
   }, () => setTried(true));
 

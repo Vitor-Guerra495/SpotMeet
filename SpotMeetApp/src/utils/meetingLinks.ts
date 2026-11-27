@@ -24,14 +24,18 @@ export function onMeetingLink(listener: (meetingId: number) => void): () => void
   return () => { listeners.delete(listener); };
 }
 
+/** Leaves the meeting waiting and moves to the Reuniões tab, which opens it. Used by the links and by the rows of the report. */
+export function openMeeting(meetingId: number, goToMeetings: () => void): void {
+  pending = meetingId;
+  goToMeetings();
+  listeners.forEach(listener => listener(meetingId));
+}
+
 /** Listens to the links that open the app; onOpen moves the user to the Reuniões tab. */
 export function startMeetingLinks(onOpen: () => void): () => void {
   const handle = (url?: string | null) => {
     const meetingId = parseMeetingLink(url);
-    if (!meetingId) return;
-    pending = meetingId;
-    onOpen();
-    listeners.forEach(listener => listener(meetingId));
+    if (meetingId) openMeeting(meetingId, onOpen);
   };
   // The link that started the app is read once; later calls only listen.
   if (!initialRead) {

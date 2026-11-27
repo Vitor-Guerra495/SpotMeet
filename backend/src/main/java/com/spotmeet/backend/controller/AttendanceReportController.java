@@ -27,13 +27,14 @@ public class AttendanceReportController {
         return auth.getName();
     }
 
-    /** GET /api/users/me/report?from=2026-10-01&to=2026-10-31&committeeId=3: meetings where the user registered an entry. */
+    /** GET /api/users/me/report?from=2026-10-01&to=2026-10-31&organizationId=1&committeeId=3: meetings where the user registered an entry. */
     @GetMapping("/api/users/me/report")
     public ResponseEntity<AttendanceReportDTO> getReport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long organizationId,
             @RequestParam(required = false) Long committeeId,
             Authentication auth) {
-        return ResponseEntity.ok(reportService.report(getEmail(auth), from, to, committeeId));
+        return ResponseEntity.ok(reportService.report(getEmail(auth), from, to, organizationId, committeeId));
     }
 }
